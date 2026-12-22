@@ -1,7 +1,12 @@
+<script module lang="ts">
+  /** Seen to its end. It is told once per visit: whoever comes back to the top finds the first screen, not the years. */
+  let watched = false;
+</script>
+
 <script lang="ts">
   // The first screen: five sealed letters held like a hand of cards. Scrolling picks the one in the middle and tells
   // its story: it is written, sealed, waits eighteen years and opens.
-  import { onMount, untrack } from 'svelte';
+  import { flushSync, onMount, untrack } from 'svelte';
   import type { Letter } from '../lib/letters.ts';
   import { longDay, shortDay } from '../lib/format.ts';
   import { glideThrough } from '../lib/glide.ts';
@@ -25,6 +30,8 @@
 
   /** How much of the story has been told, 0 to 1. It follows the scrolling, but never faster than one can look. */
   let told = $state(0);
+  /** Without the story the section is as high as what it shows. */
+  let brief = $state(watched);
   let section = $state<HTMLElement>();
   let say = $state<HTMLElement>();
   let fan = $state<HTMLElement>();
@@ -54,16 +61,40 @@
     measure();
     void document.fonts.ready.then(measure);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const release = glideThrough(section!, 6);
+    let release = brief ? () => {} : glideThrough(section!, 6);
     let frame = 0;
     let last = performance.now();
+    let lastY = scrollY;
+    let still = 0;
+
+    /** Takes the story out of the page. Nothing on the screen moves while that happens. */
+    function shorten(pinned: boolean) {
+      const after = section!.nextElementSibling;
+      const was = after?.getBoundingClientRect().top ?? 0;
+      document.documentElement.style.overflowAnchor = 'none';
+      release();
+      release = () => {};
+      flushSync(() => (brief = true));
+      // While the stage is pinned it looks the same at the top of the page, and from there the story runs back by itself.
+      if (pinned) scrollTo({ top: 0, behavior: 'instant' });
+      else scrollBy({ top: (after?.getBoundingClientRect().top ?? 0) - was, behavior: 'instant' });
+      requestAnimationFrame(() => requestAnimationFrame(() => (document.documentElement.style.overflowAnchor = '')));
+    }
     const follow = (now: number) => {
       const passed = Math.min(0.05, (now - last) / 1000);
       last = now;
       const { top, height } = section!.getBoundingClientRect();
-      const way = Math.min(1, Math.max(0, -top / (height - innerHeight)));
+      const way = brief ? 0 : Math.min(1, Math.max(0, -top / (height - innerHeight)));
+      const gone = top + height < 0;
+      if (told > 0.95 && !gone) watched = true;
+      still = scrollY === lastY ? still + passed : 0;
+      if (watched && !brief) {
+        if (way < 1 && scrollY < lastY) shorten(true);
+        else if (gone && still > 0.15) shorten(false);
+      }
+      lastY = scrollY;
       // Out of sight nothing has to be shown, so nothing has to be waited for.
-      const next = top + height < 0 ? way : Math.min(way, told + passed * 0.26);
+      const next = gone ? way : Math.min(way, told + passed * 0.26);
       if (Math.abs(next - told) > 0.00005) told = Math.max(next, told - passed * 1.6);
       frame = requestAnimationFrame(follow);
     };
@@ -80,7 +111,7 @@
 
 <svelte:window onresize={measure} />
 
-<section bind:this={section} style:--leaving={leaving} style:--moving={moving} style:--start="{start}px" style:--open={1 - flap} style:--held={small + (1 - small) * moving}>
+<section bind:this={section} class={{ brief }} style:--leaving={leaving} style:--moving={moving} style:--start="{start}px" style:--open={1 - flap} style:--held={small + (1 - small) * moving}>
   <div class="stage">
     <div class="say" bind:this={say} inert={leaving > 0.5}>
       <h1>Letters that stay shut <br />until the day you pick.</h1>
@@ -122,6 +153,8 @@
 <style>
   section { --card: clamp(260px, 31.6vw, 640px); position: relative; height: 520svh; margin-top: -84px; }
   .stage { position: sticky; top: 0; height: 100svh; min-height: 600px; }
+  .brief { height: max(100svh, calc(var(--start) + var(--card) * 0.8 + 60px)); }
+  .brief .stage { position: relative; }
 
   .say { position: relative; z-index: 3; padding: calc(84px + clamp(12px, 4svh, 54px)) var(--gut) 0; text-align: center; opacity: calc(1 - var(--leaving) * 1.4); transform: translateY(calc(var(--leaving) * -90px)); }
   h1 { font-size: clamp(52px, min(6.4vw, 10.4svh), 118px); line-height: 0.98; letter-spacing: -0.048em; }
@@ -155,7 +188,8 @@
   .year + h2 { font-size: clamp(30px, 3vw, 54px); }
 
   @media (max-width: 860px) {
-    section { --card: min(86vw, 380px); margin-top: -70px; height: 460svh; }
+    section { --card: min(86vw, 380px); margin-top: -70px; }
+    section:not(.brief) { height: 460svh; }
     .say { padding-top: 92px; }
     h1 { font-size: clamp(34px, 10.4vw, 72px); }
     h1 br, .say p br { display: none; }
