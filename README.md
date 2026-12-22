@@ -6,7 +6,7 @@ Write a letter with a photo, half a minute of your voice or some money in it, an
 
 ![The first screen](docs/first-screen.png)
 
-**In five minutes:** [JUDGES.md](JUDGES.md). **How it is built:** [docs/spec.md](docs/spec.md).
+**Try it:** [winslow-letters.netlify.app](https://winslow-letters.netlify.app). **In five minutes:** [JUDGES.md](JUDGES.md). **How it is built:** [docs/spec.md](docs/spec.md).
 
 ## Who it is for
 
