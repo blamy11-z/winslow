@@ -64,7 +64,7 @@
   .words { position: absolute; left: 21.5%; right: 21.5%; top: 15%; text-align: center; color: var(--on); }
   b { display: block; font: 500 max(15px, calc(var(--u) * 8.4)) / 1.1 var(--hand); letter-spacing: -0.014em; text-wrap: balance; overflow-wrap: anywhere; }
   .long { font-size: max(14px, calc(var(--u) * 7)); }
-  .longer { font-size: max(13px, calc(var(--u) * 6)); }
+  .longer { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; font-size: max(13px, calc(var(--u) * 6)); }
   small { display: block; margin-top: calc(var(--u) * 2.4); font-size: max(12px, calc(var(--u) * 4.7)); line-height: 1.3; opacity: 0.8; }
 
   /* The sheet is longer than the envelope is high, and what would stick out at the bottom is cut off. */

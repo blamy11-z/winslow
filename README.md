@@ -14,9 +14,20 @@ People already write to the future. FutureMe says it has sent [over 20 million l
 
 Winslow takes that somebody away:
 
-- A parent writes to a newborn and puts $50 in. Grandma adds $25 next year. The money can only be taken with the letter's link, and only on the day.
+- A parent writes to a newborn and puts $50 in. Grandma adds $25 next year. The money can only be taken with the letter's link, and only from the day on.
 - Someone seals a bet or a prediction for everyone. Its title and date are public today, its text on the day, and nobody can say it was changed.
 - Someone writes to themselves and really cannot peek.
+
+## What is new here
+
+| | Can somebody read it early? | Who keeps it? | What is inside? |
+|---|---|---|---|
+| A letter to the future at a company | the company could | the company | words, sometimes pictures |
+| [Timevault](https://timevault.drand.love/), drand's own demo | no | you: it hands you a block of ciphertext to look after | words |
+| A Stellar [claimable balance](https://developers.stellar.org/docs/build/guides/transactions/claimable-balances) with a date | there is nothing to read | the network | money |
+| Winslow | no | the network | words, a photo, a voice, money |
+
+None of the parts is ours alone. Timelock encryption comes from drand, dated payments from Stellar, and other Soroban contracts check drand's signatures too, for random numbers ([Drand-Relay](https://github.com/kaankacar/Drand-Relay)) and for sealed bids ([Stelvin](https://github.com/mericcintosun/stelvin)). New, as far as we could find on December 22, 2026, is what they make together: something a parent can use, with words nobody can read early, money beside them, and a way to open it that needs neither our site nor us.
 
 ## How to run
 
@@ -46,7 +57,7 @@ A letter has two locks, and both are closed in the browser before anything is se
 Stellar does four things that a file on a server could not:
 
 - **Keeps the letter.** The sealed text is an argument of the call that seals it, so it is part of the ledger's history. The contract stores its SHA-256 and the ledger to look in.
-- **Holds the money.** Anyone can add to a letter. Taking it out needs a signature by a key derived from the link, and the ledger's clock must be past the day.
+- **Holds the money.** Anyone can add to a letter. Taking it out needs a signature by a key derived from the link, and the ledger's clock must be past the day. What nobody has taken a year later goes back to the writer.
 - **Checks the clock.** `strike` verifies drand's BLS12-381 signature on chain and keeps it. From then on the letter opens even if drand is gone.
 - **Proves the date.** A public letter has a title, a date and a fingerprint from the first minute.
 
@@ -69,7 +80,7 @@ One letter from beginning to end, from a run of `npm run smoke` on December 22, 
 | The $75 is taken with the link, after the day | [`1c395309…`](https://stellar.expert/explorer/testnet/tx/1c395309582c62854a41b87fa5a516d16d82d96ccfadeadb7d603d99329407ba) |
 | The contract checks the clock's signature and keeps it | [`68ce2ad0…`](https://stellar.expert/explorer/testnet/tx/68ce2ad026c50489dfb2b79327db59385360c3fa4647ea4a9a37fdc32082a5d5) |
 
-**What it costs.** About 0.12 XLM, nearly all of it rent for one entry of some 600 bytes. With the main network's settings of December 22 the same letter works out at 0.10 XLM. The run above paid 115 XLM instead: that afternoon the test network stored more than its target, and rent climbs steeply from there. The target was raised the same evening. `node scripts/cost.mjs <hash>` reads both networks and does the sum for any letter of the last seven days.
+**What it costs.** This letter would cost 0.13 XLM on the test network today and works out at 0.11 XLM with the main network's settings, nearly all of it rent for one entry of 508 bytes. (Figures of December 22, 2026. The run above really paid 115 XLM: that afternoon the test network stored more than its target, and rent climbs steeply from there. The target was raised the same evening.) `node scripts/cost.mjs <hash>` reads both networks and does the sum for any letter of the last seven days.
 
 ## What it cannot do
 
@@ -78,6 +89,14 @@ One letter from beginning to end, from a run of `npm run smoke` on December 22, 
 - **Remind anyone.** There is no server, so no email. The site offers a calendar file and a card to print.
 - **Hide everything.** Who sealed a letter, when, for which day, how much money is inside and roughly how long it is are public. A public letter cannot hold money, because its secret is known to all.
 - **Keep anything real yet.** This is the test network: the dollars are play money, and [the network is wiped](https://developers.stellar.org/docs/networks#testnet-and-futurenet-data-reset) two to four times a year, with the letters in it. No one outside has audited the contract or the encryption.
+
+## What comes next
+
+1. Someone outside reviews the contract and the encryption. Nothing real goes in before that.
+2. The main network with USDC. The contract takes any SEP-41 token already, so this is a setting, not a rewrite.
+3. Fees paid for the writer, so that nobody needs a wallet to write to their daughter. Today the site makes a test wallet by itself; a sponsored account would keep it that way.
+
+**Who would pay.** Sealing costs about a tenth of an XLM, so the letter itself can stay free. What we would sell is the paper: a printed card with the code in a real sealed envelope, for births, weddings and graduations. That is a plan. Nobody has paid for anything yet.
 
 ## What is invented
 

@@ -8,7 +8,7 @@
   import { MOMENTS, REASONS, forField, momentOf, type Choice } from '../lib/presets.ts';
   import { go } from '../lib/router.svelte.ts';
   import { MAX_SEALED, type Picture } from '../lib/sealing.ts';
-  import { board, complain, held, loadBoard, refreshMe, say, time } from '../lib/state.svelte.ts';
+  import { LOOK_FOR, board, complain, held, loadBoard, refreshMe, say, time } from '../lib/state.svelte.ts';
   import Envelope from '../parts/Envelope.svelte';
   import Voice from '../parts/Voice.svelte';
 
@@ -33,6 +33,9 @@
   let title = $state(reason?.title ?? '');
 
   const LONGEST_TEXT = 40_000;
+  /** Everything has to fit into one transaction. In most alphabets the characters run out first, in Chinese the bytes. */
+  const LONGEST_BYTES = MAX_SEALED - 5_000;
+  const bytes = $derived(new TextEncoder().encode(text).length);
 
   let photo = $state<File>();
   const photoUrl = $derived(photo ? URL.createObjectURL(photo) : '');
@@ -97,13 +100,15 @@
   });
 
   /** A letter whose page was closed too early can still arrive for this long. A second one is only sealed after that. */
-  const looking = $derived(!step && held.since > 0 && time.now - held.since < 100_000);
+  const looking = $derived(!step && held.since > 0 && time.now - held.since < LOOK_FOR);
 
   const cents = $derived(everyone || !money ? 0 : Math.round((gift ?? 0) * 100));
   const missing = $derived.by(() => {
     if (recorder) return 'Stop the recording first.';
     if (!text.trim() && !photo && !voice) return 'Write something, or add a photo or your voice.';
     if (!Number.isFinite(opensAt)) return 'Pick a day and a time.';
+    if (bytes > LONGEST_BYTES) return `The letter is too long to be sealed in one piece. Take out about ${Math.ceil((bytes - LONGEST_BYTES) / (bytes / text.length)).toLocaleString('en-US')} characters.`;
+    if (photo && MAX_SEALED - 3_000 - bytes - (voice?.bytes.length ?? 0) < 12_000) return 'There is no room left for the photo. Make the text shorter, or leave the photo out.';
     if (choice === 'own' && opensAt <= Date.now()) return 'Pick a moment in the future.';
     if (everyone && !title.trim()) return 'Give it a title that everyone can see.';
     if (everyone && new TextEncoder().encode(title.trim()).length > 80) return 'Give it a shorter title.';
@@ -121,7 +126,7 @@
     // The button is often far down the page, and what happens now is shown at the top.
     scrollTo({ top: 0, behavior: 'smooth' });
     try {
-      const used = new TextEncoder().encode(text).length + (voice?.bytes.length ?? 0);
+      const used = bytes + (voice?.bytes.length ?? 0);
       const small = photo ? await preparePhoto(photo, Math.min(96_000, MAX_SEALED - 3_000 - used)) : undefined;
       const made = await sealLetter(
         {
@@ -191,7 +196,7 @@
     <aside>
       <div class="face">
         <div class="cover"><Envelope id={board.count} title={address} line={Number.isFinite(shownDay) ? shortDay(shownDay) : ''} /></div>
-        <p class="muted">{everyone ? 'Until the day comes, everyone sees this much, and the two names.' : 'Until the day comes, whoever has the link sees this much, and your name.'}</p>
+        <p class="muted">{everyone ? 'Until the day comes, everyone sees this much, and the two names.' : cents ? 'Until the day comes, whoever has the link sees this much, your name and the sum inside.' : 'Until the day comes, whoever has the link sees this much, and your name.'}</p>
       </div>
 
       <fieldset>
@@ -215,7 +220,7 @@
         {#if everyone}<label class="field own"><span>Title, visible from today</span><input type="text" dir="auto" bind:value={title} maxlength="70" placeholder="I called it" autocomplete="off" /></label>{/if}
       </fieldset>
 
-      <p class={['hint', { looking }]} role="status" bind:this={hint}>{looking ? 'You were sealing a letter when this page was closed. Looking for it, one moment.' : asked ? missing : ''}</p>
+      <p class={['hint', { looking }]} role="status" bind:this={hint}>{looking ? 'The last letter you sealed is still on its way. One moment.' : asked ? missing : ''}</p>
       <button class="btn seal" disabled={looking}>{cents ? `Seal it with ${usd(cents)} inside` : 'Seal it'}</button>
       <p class="small muted">Once it is sealed you cannot read it, change it or take it back.</p>
     </aside>

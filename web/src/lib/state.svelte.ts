@@ -68,12 +68,20 @@ export async function loadBoard(): Promise<void> {
 const lastHeld = () => heldLetters().at(-1)?.at ?? 0;
 export const held = $state({ since: lastHeld() });
 
+/** The network drops a call after 90 seconds. A letter that is not there by then was never sent. */
+export const LOOK_FOR = 100_000;
+
 /** Picks up a letter that was being sealed when the page was closed, so that its link is not lost. */
 export async function pickUp(): Promise<void> {
+  let missed = false;
   while (heldLetters().length) {
     const [found] = await findHeld().catch(() => []);
     held.since = lastHeld();
     if (!found) {
+      if (!missed && held.since && Date.now() - held.since > LOOK_FOR) {
+        missed = true;
+        if (route.page === 'write') say('The letter you were sealing never reached the network. Your words are still here, so you can seal it again.', { bad: true });
+      }
       await new Promise((done) => setTimeout(done, 5000));
       continue;
     }
@@ -81,6 +89,8 @@ export async function pickUp(): Promise<void> {
     say('The letter you were sealing arrived. It is under Yours.');
     if (route.page === 'write') go(`l/${found.id}/${found.link}`);
   }
+  // Another tab may have been the one that was sealing, and is done.
+  held.since = 0;
 }
 
 export async function refreshMe(): Promise<void> {

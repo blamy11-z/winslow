@@ -40,7 +40,7 @@
   a:hover { translate: 0 -10px; }
   .under { display: block; padding-top: 16px; text-align: center; font-size: 17px; color: color-mix(in srgb, var(--ink) 78%, var(--ground)); font-variant-numeric: tabular-nums; opacity: calc(1 - var(--turn) * 2); }
   .due .under { color: var(--back); font-weight: 500; }
-  @media (max-width: 1100px) { .grid { --n: 3; } }
+  @media (max-width: 1100px) { .grid:not(.dealt) { --n: 3; } }
   @media (max-width: 860px) { .grid { --n: 2; --gap: 14px; gap: 28px var(--gap); } }
   @media (max-width: 520px) { .grid { --n: 1; } }
 </style>

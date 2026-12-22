@@ -4,7 +4,7 @@ Winslow seals letters, photos, voices and money until a day you pick. Nobody can
 
 **1. Lock a line away for one minute (2 min).** Run `npm start` and press *Try it for one minute* on the first page. Write a line on the paper and seal it. While it waits, press *Try to open it now*: you should see a refusal that names the second whose key does not exist yet. When the minute is over the envelope opens by itself and the line is back. *See it on Stellar* shows the transaction. The first seal takes about ten seconds longer, because it also makes a test wallet.
 
-**2. See that it is not a promise (1 min).** Scroll to *The key doesn't exist yet.* The table is live: a new signature every three seconds from [drand](https://api.drand.sh/52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971/public/latest). Below the line are the rounds that our example letters wait for. Ask the clock for one of those yourself and it answers `425 Too Early`.
+**2. See that it is not a promise (1 min).** Scroll to *The key doesn't exist yet.* The table is live: a new signature every three seconds from [drand](https://api.drand.sh/52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971/public/latest). Below the line are the rounds that our example letters wait for. Ask the clock for [Emma's number, 224408212](https://api.drand.sh/52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971/public/224408212), and it answers `425`, too early: that signature will be made on December 22, 2044.
 
 **3. Open a letter without us (1 min).** The site is not needed to read a letter:
 
