@@ -69,8 +69,8 @@
 </section>
 
 <style>
-  section { --ground: #221c18; --ink: #f4ecdf; --muted: #b0a596; --line: rgb(244 236 223 / 0.13); --line-strong: rgb(244 236 223 / 0.32); margin: var(--section) clamp(8px, 1vw, 20px) 0; padding-block: clamp(70px, 8vw, 130px); border-radius: clamp(26px, 3vw, 48px); background: var(--ground); color: var(--ink); }
-  .wrap { padding-inline: calc(var(--gut) - clamp(8px, 1vw, 20px)); }
+  section { --edge: clamp(8px, 1vw, 20px); --ground: #221c18; --ink: #f4ecdf; --muted: #b0a596; --line: rgb(244 236 223 / 0.13); --line-strong: rgb(244 236 223 / 0.32); margin: var(--section) var(--edge) 0; padding-block: clamp(70px, 8vw, 130px); border-radius: clamp(26px, 3vw, 48px); background: var(--ground); color: var(--ink); }
+  .wrap { max-width: calc(var(--wrap) + 2 * (var(--gut) - var(--edge))); padding-inline: calc(var(--gut) - var(--edge)); }
   p { color: var(--muted); }
   .head { display: grid; grid-template-columns: 7fr 5fr; gap: 24px 64px; align-items: end; margin-bottom: clamp(36px, 4.4vw, 68px); }
   .head p { max-width: 44ch; padding-bottom: 8px; }

@@ -65,7 +65,3 @@ export function keepLetter(letter: Kept): void {
   if (list.some((kept) => kept.id === letter.id)) return;
   save(LETTERS, JSON.stringify([letter, ...list]));
 }
-
-export function forgetLetter(id: number): void {
-  save(LETTERS, JSON.stringify(keptLetters().filter((kept) => kept.id !== id)));
-}

@@ -76,6 +76,7 @@
         <a class="btn" href="#/write">Write a letter</a>
         <button type="button" class="btn quiet" onclick={() => document.getElementById('minute')?.scrollIntoView({ behavior: 'smooth' })}>Try it for one minute</button>
       </div>
+      <p class="calm">No account, nothing to install. A test network for now.</p>
     </div>
 
     <div class="place" bind:this={place} style:--open={1 - flap} aria-hidden="true">
@@ -105,9 +106,10 @@
   section { position: relative; height: 460svh; margin-top: -84px; }
   .stage { position: sticky; top: 0; height: 100svh; min-height: 600px; }
 
-  .say { position: relative; z-index: 3; padding: calc(84px + clamp(14px, 4.4svh, 56px)) var(--gut) 0; text-align: center; opacity: calc(1 - var(--leaving)); transform: translateY(calc(var(--leaving) * -90px)); }
+  .say { position: relative; z-index: 3; padding: calc(84px + clamp(10px, 3.6svh, 52px)) var(--gut) 0; text-align: center; opacity: calc(1 - var(--leaving)); transform: translateY(calc(var(--leaving) * -90px)); }
   h1 { font-size: clamp(52px, min(6.5vw, 10.6svh), 118px); line-height: 0.99; letter-spacing: -0.048em; }
   .say p { margin-top: clamp(14px, 2.6svh, 26px); font-size: clamp(17px, 1.4vw, 21px); color: var(--muted); }
+  .say .calm { margin-top: 14px; font-size: 15px; }
   .acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: clamp(16px, 3svh, 30px); }
 
   .place {
