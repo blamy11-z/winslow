@@ -86,9 +86,10 @@ try {
   report('a letter for everyone sealed', open.hash);
   expect('it is on the public list', (await life.publicLetters()).letters[0].everyone, { title: 'What I think will happen', link: open.link });
   const sent = await life.readLetter(open.id);
+  const held = { hash: sent.hash, link: open.link, to: 'Everyone', from: 'Sam', writer: sent.from, after: 0, at: Date.now() };
   localStorage.removeItem('winslow.letters');
-  localStorage.setItem('winslow.held', JSON.stringify({ hash: sent.hash, link: open.link, to: 'Everyone', from: 'Sam', at: Date.now() }));
-  expect('a letter whose page was closed too early is found again', await life.findHeld(), { id: open.id, link: open.link });
+  localStorage.setItem('winslow.held', JSON.stringify([{ ...held, writer: letter.from.replace(/.$/, 'A') }, held]));
+  expect('the letter on its way, by its writer only', await life.findHeld(), [{ id: open.id, link: open.link }]);
   report('the page closed while sealing: the letter and its link are still there');
   await refused('more money than there is', 'TransferRefused', () => life.sealLetter({ content: { text: 'x' }, outside: { to: '', from: '' }, opensAt: Date.now() + 3_600_000, gift: 99_999_900 }));
   await refused('money in a public letter', 'PublicLetter', () => life.giveMoney(open.id, 100));

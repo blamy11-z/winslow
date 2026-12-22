@@ -73,23 +73,23 @@ export interface Held {
   link: string;
   to: string;
   from: string;
+  /** The account that seals it. Anyone can copy the sealed bytes of a letter, but not seal them in this name. */
+  writer: string;
+  /** How many letters there were before it, so that it is found however many have come since. */
+  after: number;
   at: number;
 }
 
-export const holdLetter = (letter: Held): void => save(HELD, JSON.stringify(letter));
-
-export function heldLetter(): Held | null {
+export function heldLetters(): Held[] {
   try {
-    return JSON.parse(saved(HELD) ?? 'null') as Held | null;
+    const list: unknown = JSON.parse(saved(HELD) ?? '[]');
+    return Array.isArray(list) ? (list as Held[]) : [];
   } catch {
-    return null;
+    return [];
   }
 }
 
-export function letGo(): void {
-  try {
-    localStorage.removeItem(HELD);
-  } catch {
-    // What could not be saved does not have to be removed.
-  }
-}
+export const holdLetter = (letter: Held): void => save(HELD, JSON.stringify([...heldLetters(), letter]));
+
+/** Forgets one letter on its way, and leaves the others alone. */
+export const letGo = (hash: string): void => save(HELD, JSON.stringify(heldLetters().filter((held) => held.hash !== hash)));

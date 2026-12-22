@@ -6,7 +6,7 @@ import { LetterError, rule, trouble } from './errors.ts';
 import { toCents, toUnits } from './money.ts';
 import { NETWORK, ask, entries, fund, instanceOf, online, send, stored, storedUnder, type Call, type Sent } from './network.ts';
 import { claimSeed, linkBytes, linkText, newLink, open, readOutside, seal, MAX_SEALED, type Content, type Outside } from './sealing.ts';
-import { heldLetter, holdLetter, keepLetter, letGo, openWallet, wallet } from './wallet.ts';
+import { heldLetters, holdLetter, keepLetter, letGo, openWallet, wallet } from './wallet.ts';
 
 export interface Letter {
   id: number;
@@ -104,7 +104,11 @@ export async function readLetters(ids: number[]): Promise<Letter[]> {
 }
 
 /** An entry whose rent ran out is archived, and a plain read does not see it. A rehearsed call brings it back. */
-const archived = async <T>(view: string, ...args: xdr.ScVal[]): Promise<T | null> => (await ask(letters(view, ...args)).catch(() => null)) as T | null;
+const archived = async <T>(view: string, ...args: xdr.ScVal[]): Promise<T | null> =>
+  (await ask(letters(view, ...args)).catch((error: unknown) => {
+    if (error instanceof LetterError && error.code === 'Offline') throw error;
+    return null;
+  })) as T | null;
 
 export async function readLetter(id: number): Promise<Letter> {
   if (!Number.isInteger(id) || id < 0 || id > 0xffff_ffff) throw rule(1);
@@ -255,15 +259,16 @@ export function sealLetter(draft: Draft, step: (now: 'wallet' | 'locks' | 'ledge
     step('ledger');
     const readers = draft.title ? list([symbol('Everyone'), struct({ title: text(draft.title), secret: bytes(link) })]) : list([symbol('Link')]);
     const sealing = struct({ round: u64(round), claim_key: bytes(claim.rawPublicKey()), readers });
-    holdLetter({ hash: hex(await digest(sealed)), link: linkText(link), ...draft.outside, at: Date.now() });
+    const print = hex(await digest(sealed));
+    holdLetter({ hash: print, link: linkText(link), ...draft.outside, writer: me.publicKey(), after: await countLetters(), at: Date.now() });
     const { hash, value } = await send(me, letters('seal', who(me.publicKey()), sealing, bytes(sealed))).catch((error: unknown) => {
       // Only after a lost answer may the letter still be there. `findHeld` looks for it later.
-      if (!(error instanceof LetterError && error.code === 'Lost')) letGo();
+      if (!(error instanceof LetterError && error.code === 'Lost')) letGo(print);
       throw error;
     });
     const made: Sealed = { id: value as number, link: linkText(link), hash };
     keepLetter({ id: made.id, link: made.link, ...draft.outside, mine: true });
-    letGo();
+    letGo(print);
     if (draft.gift > 0) {
       step('money');
       await send(me, letters('give', u32(made.id), who(me.publicKey()), i128(toUnits(draft.gift)))).catch((error: unknown) => {
@@ -274,19 +279,27 @@ export function sealLetter(draft: Draft, step: (now: 'wallet' | 'locks' | 'ledge
   });
 }
 
+/** A signed call is dropped by the network after 90 seconds. Past this, a letter that is not there never will be. */
+const ON_ITS_WAY = 300_000;
+
 /**
- * Looks for a letter that was on its way when the page was closed. Gives its number and link once it has arrived, and
- * `null` while it has not. After five minutes it can no longer arrive, and is forgotten.
+ * Looks for letters that were on their way when the page was closed, and puts those that arrived under Yours. A link
+ * is only forgotten once every letter sealed since has been looked at; when the network does not answer, it stays.
  */
-export async function findHeld(): Promise<{ id: number; link: string } | null> {
-  const held = heldLetter();
-  if (!held) return null;
-  const count = await countLetters();
-  const latest = await readLetters(Array.from({ length: Math.min(count, 100) }, (_, back) => count - 1 - back));
-  const letter = latest.find(({ hash }) => hash === held.hash);
-  if (letter) keepLetter({ id: letter.id, link: held.link, to: held.to, from: held.from, mine: true });
-  if (letter || Date.now() - held.at > 300_000) letGo();
-  return letter ? { id: letter.id, link: held.link } : null;
+export async function findHeld(): Promise<{ id: number; link: string }[]> {
+  const arrived: { id: number; link: string }[] = [];
+  for (const held of heldLetters()) {
+    const late = Date.now() - held.at > ON_ITS_WAY;
+    const count = await countLetters();
+    const since = Array.from({ length: Math.max(0, count - held.after) }, (_, index) => held.after + index);
+    const letter = (await readLetters(since)).find(({ hash, from }) => hash === held.hash && from === held.writer);
+    if (letter) {
+      keepLetter({ id: letter.id, link: held.link, to: held.to, from: held.from, mine: true });
+      arrived.push({ id: letter.id, link: held.link });
+    }
+    if (letter || late) letGo(held.hash);
+  }
+  return arrived;
 }
 
 export const giveMoney = (id: number, cents: number): Promise<Sent> =>
