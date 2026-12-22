@@ -41,7 +41,7 @@
 {#snippet one(letter: Letter, open: boolean)}
   <a href="#/l/{letter.id}/{letter.everyone?.link}" aria-label="{letter.everyone?.title}, opened {shortDay(letter.opensAt)}">
     <Envelope id={letter.id} title={letter.everyone?.title} line={shortDay(letter.opensAt)} flap={open ? 0 : 1} out={open ? 1 : 0} seal={open ? 0 : 1} smooth>
-      {#snippet sheet()}<span class={['said', { few: textOf(letter).length < 80 }]}>{textOf(letter)}</span>{/snippet}
+      {#snippet sheet()}<span dir="auto" class={['said', { few: textOf(letter).length < 80 }]}>{textOf(letter)}</span>{/snippet}
     </Envelope>
     <span class="under"><b>{letter.everyone?.title}</b>{read.said[letter.id]?.from ?? ''}</span>
   </a>

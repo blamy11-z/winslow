@@ -93,7 +93,7 @@ const signatureKey = (round: number) => storedUnder(NETWORK.letters, list([symbo
 
 export async function readLetters(ids: number[]): Promise<Letter[]> {
   if (!ids.length) return [];
-  const { found } = await entries(ids.map(letterKey));
+  const found = await entries(ids.map(letterKey));
   const letters = await Promise.all(
     ids.map(async (id, index) => {
       const kept = (stored(found[index]) as Stored | null) ?? (await archived<Stored>('letter', u32(id)));
@@ -118,7 +118,7 @@ export async function readLetter(id: number): Promise<Letter> {
 }
 
 export async function countLetters(): Promise<number> {
-  const [contract] = (await entries([instanceOf(NETWORK.letters)])).found;
+  const [contract] = await entries([instanceOf(NETWORK.letters)]);
   if (contract?.type !== 'contractData' || contract.contractData.val.type !== 'scvContractInstance') {
     // Archived, or gone: the test network is wiped a few times a year, and the contract with it.
     const count = await archived<number>('count');
@@ -185,7 +185,7 @@ export async function openLetter(letter: Letter, link: string): Promise<Content>
 }
 
 async function keptSignature(round: number): Promise<Uint8Array | null> {
-  return (stored((await entries([signatureKey(round)])).found[0]) as Uint8Array | null) ?? archived<Uint8Array>('signature', u64(round));
+  return (stored((await entries([signatureKey(round)]))[0]) as Uint8Array | null) ?? archived<Uint8Array>('signature', u64(round));
 }
 
 /** From the clock, or from the contract if the clock does not answer and someone has left it there. */

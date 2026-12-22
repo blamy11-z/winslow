@@ -63,10 +63,15 @@ export async function loadBoard(): Promise<void> {
   board.loading = false;
 }
 
+/** When the last letter was sent whose arrival nobody saw, because the page was closed. 0 if there is none. */
+const lastHeld = () => heldLetters().at(-1)?.at ?? 0;
+export const held = $state({ since: lastHeld() });
+
 /** Picks up a letter that was being sealed when the page was closed, so that its link is not lost. */
 export async function pickUp(): Promise<void> {
   while (heldLetters().length) {
     const [found] = await findHeld().catch(() => []);
+    held.since = lastHeld();
     if (!found) {
       await new Promise((done) => setTimeout(done, 5000));
       continue;

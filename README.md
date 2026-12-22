@@ -34,7 +34,7 @@ It installs, builds and opens the site at http://localhost:4180. The site talks 
 | `npm run test:contracts` | 17 tests of the letters contract and 7 of the test dollar (Rust 1.100) |
 | `npm run smoke` | the whole life of a letter in 18 steps with real transactions, about 2 minutes, no keys needed |
 | `npm run recover -- '<link>'` | opens a letter without the site |
-| `node scripts/cost.mjs <hash>` | what a letter cost, and what it would cost on the main network |
+| `node scripts/cost.mjs <hash>` | what a letter cost, and what it would cost today on both networks |
 
 ## How it works
 
@@ -69,7 +69,7 @@ One letter from beginning to end, from a run of `npm run smoke` on December 22, 
 | The $75 is taken with the link, after the day | [`1c395309…`](https://stellar.expert/explorer/testnet/tx/1c395309582c62854a41b87fa5a516d16d82d96ccfadeadb7d603d99329407ba) |
 | The contract checks the clock's signature and keeps it | [`68ce2ad0…`](https://stellar.expert/explorer/testnet/tx/68ce2ad026c50489dfb2b79327db59385360c3fa4647ea4a9a37fdc32082a5d5) |
 
-**What it costs.** Sealing that letter cost 115 XLM on the test network, nearly all of it rent for one small entry. The test network stores 7.21 GB against a target of 7, and rent climbs steeply above the target. With the main network's settings of the same day the same call works out at about 0.14 XLM. `node scripts/cost.mjs <hash>` reads both networks and does the sum.
+**What it costs.** About 0.12 XLM, nearly all of it rent for one entry of some 600 bytes. With the main network's settings of December 22 the same letter works out at 0.10 XLM. The run above paid 115 XLM instead: that afternoon the test network stored more than its target, and rent climbs steeply from there. The target was raised the same evening. `node scripts/cost.mjs <hash>` reads both networks and does the sum for any letter of the last seven days.
 
 ## What it cannot do
 

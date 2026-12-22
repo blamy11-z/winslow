@@ -20,6 +20,15 @@ void main(){vec2 p=(gl_FragCoord.xy/R*2.-1.)*1.06; float e=.012; float f=high(p)
   float d=max(dot(N,L),0.); vec3 k=A*(.46+.7*d)+vec3(1.,.95,.88)*pow(max(dot(N,H),0.),7.)*.035;
   float cover=smoothstep(0.,.022,edge(p)-length(p)); gl_FragColor=vec4(k*cover,cover);}`;
 
+/**
+ * A canvas as a CSS image with a short address. As a data URL the whole picture would stand in the styles, and the
+ * browser would read all of it again for every envelope on every frame of a movement.
+ */
+function image(canvas: HTMLCanvasElement): string {
+  const bytes = Uint8Array.from(atob(canvas.toDataURL().split(',')[1]!), (letter) => letter.charCodeAt(0));
+  return `url(${URL.createObjectURL(new Blob([bytes], { type: 'image/png' }))})`;
+}
+
 const SIZE = 200;
 let paint: ((seed: number, color: string) => string) | undefined;
 
@@ -49,7 +58,7 @@ function makeSeal(): NonNullable<typeof paint> {
     gl.uniform1f(gl.getUniformLocation(program, 'S'), seed);
     gl.uniform3fv(gl.getUniformLocation(program, 'A'), [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    return `url(${canvas.toDataURL()})`;
+    return image(canvas);
   };
 }
 
@@ -75,5 +84,5 @@ export function layGrain(): void {
     dots.data.set(Math.random() < 0.5 ? [42, 26, 12, strength] : [255, 250, 240, strength], at);
   }
   flat.putImageData(dots, 0, 0);
-  document.documentElement.style.setProperty('--grain', `url(${canvas.toDataURL()}) 0 0 / 160px`);
+  document.documentElement.style.setProperty('--grain', `${image(canvas)} 0 0 / 160px`);
 }

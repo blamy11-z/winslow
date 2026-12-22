@@ -3,17 +3,23 @@ import type { Picture } from './sealing.ts';
 
 const shrink = (canvas: HTMLCanvasElement, type: string, quality: number) => new Promise<Blob | null>((done) => canvas.toBlob(done, type, quality));
 
-/** Makes a photo smaller, first in quality and then in size, until it takes at most `limit` bytes. */
-export async function preparePhoto(file: Blob, limit: number): Promise<Picture> {
-  const picture = await createImageBitmap(file).catch(() => {
+const picture = (file: Blob) =>
+  createImageBitmap(file).catch(() => {
     throw new Error('This file is not a picture the browser can open.');
   });
+
+/** Throws if the file is no picture. */
+export const checkPhoto = async (file: Blob): Promise<void> => (await picture(file)).close();
+
+/** Makes a photo smaller, first in quality and then in size, until it takes at most `limit` bytes. */
+export async function preparePhoto(file: Blob, limit: number): Promise<Picture> {
+  const whole = await picture(file);
   const canvas = document.createElement('canvas');
   for (const longest of [1600, 1280, 1000, 800, 640]) {
-    const scale = Math.min(1, longest / Math.max(picture.width, picture.height));
-    canvas.width = Math.round(picture.width * scale);
-    canvas.height = Math.round(picture.height * scale);
-    canvas.getContext('2d')!.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    const scale = Math.min(1, longest / Math.max(whole.width, whole.height));
+    canvas.width = Math.round(whole.width * scale);
+    canvas.height = Math.round(whole.height * scale);
+    canvas.getContext('2d')!.drawImage(whole, 0, 0, canvas.width, canvas.height);
     for (const quality of [0.84, 0.72, 0.6]) {
       // A browser that cannot write WebP gives a PNG instead, which is far too big for a photo.
       let small = await shrink(canvas, 'image/webp', quality);

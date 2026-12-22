@@ -83,9 +83,9 @@
     <Envelope id={sealed?.id ?? board.count} title={sealed ? `Letter ${sealed.id}` : 'Your letter'} line={letter ? `opens at ${new Date(letter.opensAt).toLocaleTimeString('en-US')}` : 'opens in one minute'} flap={shut ? 1 : 0} out={shut ? 0 : 1} seal={shut ? 1 : 0} smooth>
       {#snippet sheet()}
         {#if read}
-          <span class="read">{read}</span>
+          <span dir="auto" class="read">{read}</span>
         {:else}
-          <textarea bind:this={field} bind:value={words} maxlength="280" placeholder="Write a line on this paper. In a minute you get it back." aria-label="A line to seal for one minute" disabled={shut}></textarea>
+          <textarea dir="auto" bind:this={field} bind:value={words} maxlength="160" placeholder="Write a line on this paper. In a minute you get it back." aria-label="A line to seal for one minute" disabled={shut}></textarea>
         {/if}
       {/snippet}
     </Envelope>
@@ -97,6 +97,7 @@
       <div class="acts">
         <a class="btn" href="#/write">Write a real one</a>
         <button type="button" class="btn quiet" onclick={again}>Do it again</button>
+        {#if sealed}<a class="link small" href={explorer(sealed.hash)} target="_blank" rel="noreferrer">See it on Stellar</a>{/if}
       </div>
     {:else if letter && sealed}
       <div class="big">{seconds ? `${seconds} ${seconds === 1 ? 'second' : 'seconds'}` : 'Now'}</div>
@@ -119,7 +120,7 @@
   section { --w: min(42vw, 74svh, 640px); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 48px clamp(40px, 6vw, 110px); align-items: end; padding-top: calc(var(--section) + var(--w) * 0.52); scroll-margin-top: calc(5svh - var(--section)); }
   .envelope { justify-self: center; }
   textarea, .read { display: block; width: 100%; height: calc(var(--w) * 0.4); border: 0; background: none; outline: none; resize: none; padding: 0; color: #2a211b; font: 400 clamp(18px, calc(var(--w) * 0.05), 31px) / 1.32 var(--hand); }
-  .read { white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; }
+  .read { white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; }
   textarea::placeholder { color: var(--muted); opacity: 0.9; }
   .side { padding-bottom: clamp(0px, 2vw, 34px); min-height: calc(var(--w) * 0.62); align-content: center; }
   .side p { margin-top: 22px; max-width: 42ch; }

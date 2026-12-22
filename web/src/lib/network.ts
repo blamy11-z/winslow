@@ -1,7 +1,7 @@
 // Talking to Stellar: reading stored entries, asking a contract a question, and
 // getting a signed call accepted. Knows nothing about letters.
 
-import { Account, Address, Contract, Keypair, Operation, TransactionBuilder, scValToNative, xdr } from '@stellar/stellar-sdk/base';
+import { Account, Address, Contract, Keypair, TransactionBuilder, scValToNative, xdr } from '@stellar/stellar-sdk/base';
 import { Api, Server, assembleTransaction } from '@stellar/stellar-sdk/rpc';
 import { refusal, trouble } from './errors.ts';
 
@@ -69,16 +69,13 @@ export function storedUnder(contract: string, key: xdr.ScVal): xdr.LedgerKey {
 /** Where the contract itself is kept, together with its few shared values. */
 export const instanceOf = (contract: string): xdr.LedgerKey => new Contract(contract).getFootprint();
 
-/** Reads entries in the order of `keys`, `null` for those that do not exist, and tells how far the network was. */
-export async function entries(keys: xdr.LedgerKey[]): Promise<{ found: (xdr.LedgerEntryData | null)[]; ledger: number }> {
+/** Reads entries in the order of `keys`, `null` for those that do not exist. */
+export async function entries(keys: xdr.LedgerKey[]): Promise<(xdr.LedgerEntryData | null)[]> {
   const pages: xdr.LedgerKey[][] = [];
   for (let from = 0; from < keys.length; from += PAGE) pages.push(keys.slice(from, from + PAGE));
   const answers = await Promise.all(pages.map((page) => online(() => server.getLedgerEntries(...page))));
   const byKey = new Map(answers.flatMap((answer) => answer.entries.map((entry) => [entry.key.toXdr('base64'), entry.val])));
-  return {
-    found: keys.map((key) => byKey.get(key.toXdr('base64')) ?? null),
-    ledger: Math.min(...answers.map((answer) => answer.latestLedger)),
-  };
+  return keys.map((key) => byKey.get(key.toXdr('base64')) ?? null);
 }
 
 /** The stored value inside a contract's entry. */
@@ -89,14 +86,13 @@ export function stored(entry: xdr.LedgerEntryData | null | undefined): unknown {
 /** The account's next free number for a call, or `null` if there is no such account. */
 export async function accountNumber(address: string): Promise<string | null> {
   const key = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(address).xdrPublicKey() }));
-  const entry = (await entries([key])).found[0];
+  const entry = (await entries([key]))[0];
   return entry?.type === 'account' ? entry.account.seqNum.toString() : null;
 }
 
-function draft(sender: Account, { contract, method, args }: Call, auth?: xdr.SorobanAuthorizationEntry[]) {
+function draft(sender: Account, { contract, method, args }: Call) {
   const builder = new TransactionBuilder(sender, { fee: TIP, networkPassphrase: NETWORK.passphrase }).setTimeout(VALID_FOR);
-  if (!auth) return builder.addOperation(new Contract(contract).call(method, ...args)).build();
-  return builder.addOperation(Operation.invokeContractFunction({ contract, function: method, args, auth })).build();
+  return builder.addOperation(new Contract(contract).call(method, ...args)).build();
 }
 
 /** Tries a call without sending it. Throws the contract's reason if it would be refused. */
@@ -112,12 +108,8 @@ export async function ask(call: Call): Promise<unknown> {
   return result ? scValToNative(result.retval) : null;
 }
 
-/**
- * Signs a call and waits until the network has carried it out.
- *
- * `auth` holds signatures collected beforehand from people other than `signer`.
- */
-export async function send(signer: Keypair, call: Call, auth?: xdr.SorobanAuthorizationEntry[]): Promise<Sent> {
+/** Signs a call and waits until the network has carried it out. */
+export async function send(signer: Keypair, call: Call): Promise<Sent> {
   // A call names the entries it will touch. If someone else seals a letter in the
   // same moment, ours names the wrong number and fails without changing anything.
   // Rehearsing again either finds the new entry or gives the real reason.
@@ -125,10 +117,10 @@ export async function send(signer: Keypair, call: Call, auth?: xdr.SorobanAuthor
     if (attempt) await pause(500 + Math.random() * 1500);
     const number = await accountNumber(signer.publicKey());
     if (number === null) throw trouble('NoFees');
-    const plan = draft(new Account(signer.publicKey(), number), call, auth);
+    const plan = draft(new Account(signer.publicKey(), number), call);
     const rehearsed = await rehearse(plan);
     // A rehearsal accepts a missing signature and only names it.
-    if (!auth && rehearsed.result?.auth.some((entry) => entry.credentials.type !== 'sorobanCredentialsSourceAccount')) throw trouble('Unexpected');
+    if (rehearsed.result?.auth.some((entry) => entry.credentials.type !== 'sorobanCredentialsSourceAccount')) throw trouble('Unexpected');
     const signed = assembleTransaction(plan, rehearsed).build();
     signed.sign(signer);
     const sent = await deliver(signed);

@@ -22,8 +22,8 @@ panic = "abort"
 codegen-units = 1
 lto = true
 
-# The property test makes thousands of contract calls. Optimizing the simulated
-# host keeps it near a minute; our own code stays easy to debug.
+# The tests check real BLS signatures in the simulated host. Optimizing the host keeps
+# them quick; our own code stays easy to debug.
 [profile.dev.package."*"]
 opt-level = 2
 debug = false

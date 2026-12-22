@@ -16,7 +16,7 @@ export function glideThrough(section: HTMLElement, seconds: number): () => void 
 
   function step(now: number) {
     const { from, to } = range();
-    const passed = Math.min(0.05, (now - last) / 1000);
+    const passed = Math.min(0.05, Math.max(0, now - last) / 1000);
     last = now;
     const fastest = (to - from) / seconds;
     place += Math.min(goal - place, Math.max(30, Math.min(fastest, (goal - place) * 7)) * passed);

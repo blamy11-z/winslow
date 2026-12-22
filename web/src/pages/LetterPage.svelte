@@ -3,7 +3,7 @@
   import { calendarFile, download } from '../lib/calendar.ts';
   import { signatureOf } from '../lib/clock.ts';
   import { LetterError, trouble } from '../lib/errors.ts';
-  import { day, left, shortDay, usd, when } from '../lib/format.ts';
+  import { left, shortDay, usd, when } from '../lib/format.ts';
   import { explorer, giveBack, giveMoney, isKept, keepSignature, openLetter, outsideOf, readLetter, takeMoney, type Letter } from '../lib/letters.ts';
   import { mediaUrl } from '../lib/media.ts';
   import { NETWORK } from '../lib/network.ts';
@@ -118,6 +118,8 @@
       return true;
     } catch (error) {
       complain(error);
+      // It may have been refused because of what happened somewhere else in the meantime.
+      letter = await readLetter(id).catch(() => letter);
       return false;
     } finally {
       working = '';
@@ -144,10 +146,10 @@
       <div class="inside">
         <div class="paper" bind:this={paper} tabindex="-1">
           <p class="small muted">{outside?.to ? `To ${outside.to}. ` : ''}Sealed {when(letter.sealedAt)}{letter.everyone ? `, “${letter.everyone.title}”` : ''}</p>
-          {#if content.text}<div class={['words', { few: content.text.length < 240 }]}>{content.text}</div>{/if}
+          {#if content.text}<div dir="auto" class={['words', { few: content.text.length < 240 }]}>{content.text}</div>{/if}
           {#if photo}<img src={photo} alt="Sealed with the letter" />{/if}
           {#if voice}<Voice src={voice} />{/if}
-          {#if outside?.from}<p class="signed">{outside.from}</p>{/if}
+          {#if outside?.from}<p dir="auto" class="signed">{outside.from}</p>{/if}
         </div>
         {#if inside > 0 && !letter.taken}
           <div class="money">
@@ -165,7 +167,7 @@
     <div class="shut">
       <div class={['cover', { up: peek }]}>
         <Envelope {id} {title} line={shortDay(letter.opensAt)} flap={peek ? 0 : 1} out={peek ? 1 : 0} seal={peek ? 0 : 1} smooth>
-          {#snippet sheet()}<span class="peek">{peek.slice(0, 500)}</span>{/snippet}
+          {#snippet sheet()}<span dir="auto" class="peek">{peek.slice(0, 500)}</span>{/snippet}
         </Envelope>
       </div>
       <div class="side">
@@ -190,7 +192,7 @@
           <p class="refused" role="status">{refused}</p>
           <div class="acts">
             <button type="button" class="btn quiet" onclick={tooEarly}>Try to open it now</button>
-            <button type="button" class="btn quiet" onclick={() => download('letter.ics', calendarFile(`Open the letter: ${title}`, url, letter!.opensAt), 'text/calendar')}>Put it in a calendar</button>
+            <button type="button" class="btn quiet" onclick={() => download('letter.ics', calendarFile(id, `Open the letter: ${title}`, url, letter!.opensAt), 'text/calendar')}>Put it in a calendar</button>
           </div>
         {/if}
 

@@ -40,7 +40,6 @@ export const TROUBLES = {
   NoStorage: 'This browser does not let the site save anything. Try a normal window instead of a private one.',
   FaucetDown: 'We could not set up a test wallet right now. Please try again in a minute.',
   Missing: 'The letters cannot be loaded right now.',
-  BadAddress: 'This does not look like a wallet address.',
   BadLink: 'This link is not complete, so it does not open the letter. Ask for it again and copy all of it.',
   Damaged: 'This letter cannot be read. It was not sealed by this site.',
   NotFound: 'The letter was sealed, but its text could not be found on the network yet. Try again in a minute.',

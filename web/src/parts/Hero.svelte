@@ -43,14 +43,18 @@
     const part = Math.min(1, Math.max(0, (told - from) / (to - from)));
     return part * part * (3 - 2 * part);
   };
-  const leaving = $derived(between(0, 0.1));
-  const moving = $derived(between(0.01, 0.12));
-  const seal = $derived(1 - between(0.09, 0.11) + between(0.435, 0.46) - between(0.8, 0.82));
-  const flap = $derived(1 - between(0.105, 0.17) + between(0.36, 0.43) - between(0.82, 0.88));
-  const out = $derived(between(0.16, 0.23) - between(0.29, 0.36) + between(0.87, 0.95));
+  /** The way back to the first screen: the sheet goes in, the flap comes down, the others return. No years in between. */
+  let back = $state(false);
+  const leaving = $derived(back ? between(0, 0.5) : between(0, 0.1));
+  const moving = $derived(back ? between(0, 0.52) : between(0.01, 0.12));
+  const seal = $derived(back ? 1 - between(0.44, 0.52) : 1 - between(0.09, 0.11) + between(0.435, 0.46) - between(0.8, 0.82));
+  const flap = $derived(back ? 1 - between(0.5, 0.8) : 1 - between(0.105, 0.17) + between(0.36, 0.43) - between(0.82, 0.88));
+  const out = $derived(back ? between(0.74, 1) : between(0.16, 0.23) - between(0.29, 0.36) + between(0.87, 0.95));
+  /** While the letters travel they are pictures that slide. At rest they are drawn sharp again. */
+  const going = $derived((leaving > 0 && leaving < 1) || (moving > 0 && moving < 1));
   const waiting = $derived(Math.min(1, Math.max(0, (told - 0.52) / 0.22)));
   const year = $derived(firstYear + Math.round((lastYear - firstYear) * waiting));
-  const step = $derived(told < 0.1 ? -1 : told < 0.285 ? 0 : told < 0.5 ? 1 : told < 0.79 ? 2 : 3);
+  const step = $derived(back || told < 0.1 ? -1 : told < 0.285 ? 0 : told < 0.5 ? 1 : told < 0.79 ? 2 : 3);
 
   function measure() {
     const [side, , middle] = fan?.children ?? [];
@@ -60,12 +64,30 @@
   onMount(() => {
     measure();
     void document.fonts.ready.then(measure);
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // Without motion, and in a window too low for it, the story is a plain list under the letters.
+    const list = matchMedia('(prefers-reduced-motion: reduce), (max-height: 540px)');
+    let stop = list.matches ? undefined : tell();
+    const change = () => {
+      stop?.();
+      told = 0;
+      stop = list.matches ? undefined : tell();
+      measure();
+    };
+    list.addEventListener('change', change);
+    return () => {
+      stop?.();
+      list.removeEventListener('change', change);
+    };
+  });
+
+  function tell(): () => void {
     let release = brief ? () => {} : glideThrough(section!, 6);
     let frame = 0;
     let last = performance.now();
     let lastY = scrollY;
     let still = 0;
+    /** Jumped over, with the button or the End key. That is not the same as seen. */
+    let skipped = false;
 
     /** Takes the story out of the page. Nothing on the screen moves while that happens. */
     function shorten(pinned: boolean) {
@@ -74,36 +96,46 @@
       document.documentElement.style.overflowAnchor = 'none';
       release();
       release = () => {};
-      flushSync(() => (brief = true));
-      // While the stage is pinned it looks the same at the top of the page, and from there the story runs back by itself.
+      flushSync(() => {
+        brief = true;
+        back = pinned;
+        told = pinned ? 1 : 0;
+      });
+      // While the stage is pinned it looks the same at the top of the page, and from there the letters come back.
       if (pinned) scrollTo({ top: 0, behavior: 'instant' });
       else scrollBy({ top: (after?.getBoundingClientRect().top ?? 0) - was, behavior: 'instant' });
       requestAnimationFrame(() => requestAnimationFrame(() => (document.documentElement.style.overflowAnchor = '')));
     }
+
     const follow = (now: number) => {
-      const passed = Math.min(0.05, (now - last) / 1000);
+      // The first frame can carry a time from before the start, on a slow device by a lot.
+      const passed = Math.min(0.05, Math.max(0, now - last) / 1000);
       last = now;
+      frame = requestAnimationFrame(follow);
       const { top, height } = section!.getBoundingClientRect();
       const way = brief ? 0 : Math.min(1, Math.max(0, -top / (height - innerHeight)));
       const gone = top + height < 0;
-      if (told > 0.95 && !gone) watched = true;
       still = scrollY === lastY ? still + passed : 0;
-      if (watched && !brief) {
-        if (way < 1 && scrollY < lastY) shorten(true);
-        else if (gone && still > 0.15) shorten(false);
-      }
+      const up = scrollY < lastY;
       lastY = scrollY;
+      if (!brief) {
+        if (gone && told < 0.95) skipped = true;
+        else if (told < 0.1) skipped = false;
+        if (!gone && !skipped && told > 0.9) watched = true;
+        if (watched && up && way < 1) return shorten(true);
+        if (watched && gone && still > 0.15) return shorten(false);
+      }
       // Out of sight nothing has to be shown, so nothing has to be waited for.
       const next = gone ? way : Math.min(way, told + passed * 0.26);
-      if (Math.abs(next - told) > 0.00005) told = Math.max(next, told - passed * 1.6);
-      frame = requestAnimationFrame(follow);
+      if (Math.abs(next - told) > 0.00005) told = Math.max(next, told - passed * (back ? 1.25 : 1.6));
+      else if (back) back = false;
     };
     frame = requestAnimationFrame(follow);
     return () => {
       release();
       cancelAnimationFrame(frame);
     };
-  });
+  }
   $effect(() => {
     if (letters.length) untrack(measure);
   });
@@ -111,9 +143,9 @@
 
 <svelte:window onresize={measure} />
 
-<section bind:this={section} class={{ brief }} style:--leaving={leaving} style:--moving={moving} style:--start="{start}px" style:--open={1 - flap} style:--held={small + (1 - small) * moving}>
+<section bind:this={section} class={{ brief }} style:--start="{start}px">
   <div class="stage">
-    <div class="say" bind:this={say} inert={leaving > 0.5}>
+    <div class="say" bind:this={say} style:--leaving={leaving} inert={leaving > 0.5}>
       <h1>Letters that stay shut <br />until the day you pick.</h1>
       <p>Write to your daughter at eighteen, or to yourself next year. <br />Nobody can open it early, not even you.</p>
       <div class="acts">
@@ -124,7 +156,7 @@
 
     <div class="fan" bind:this={fan}>
       {#each [0, 1, 2, 3, 4] as i (i)}
-        <a class={['t', { middle: i === MIDDLE }]} style:--i={i - MIDDLE} href={letters[i] && `#/l/${letters[i].id}/${letters[i].everyone?.link}`} aria-label={letters[i] && `${titleOf(i)}, opens ${longDay(letters[i].opensAt)}`} inert={i !== MIDDLE && leaving > 0.5}>
+        <a class={['t', { middle: i === MIDDLE, going }]} style:--i={i - MIDDLE} style:--leaving={leaving} style:--moving={moving} style:--open={1 - flap} style:--held={small + (1 - small) * moving} href={letters[i] && `#/l/${letters[i].id}/${letters[i].everyone?.link}`} aria-label={letters[i] && `${titleOf(i)}, opens ${longDay(letters[i].opensAt)}`} inert={i !== MIDDLE && leaving > 0.5}>
           <span class="in">
             {#if i === MIDDLE}
               <Envelope id={letters[i]?.id ?? 1} title={titleOf(i)} line={dayOf(i)} {flap} {out} {seal}>
@@ -168,6 +200,7 @@
     position: absolute; left: calc(var(--w) / -2); top: 0; display: block; text-decoration: none; transform-origin: 50% 140%; z-index: calc(5 - max(var(--i), -1 * var(--i)));
     transform: translate(calc(var(--i) * var(--card) * 0.715 + var(--leaving) * var(--i) * 54vw), calc(var(--start) + var(--i) * var(--i) * 15px + var(--leaving) * 24svh)) rotate(calc(var(--i) * (5deg + var(--leaving) * 9deg)));
   }
+  .going { will-change: transform; }
   /* The one in the middle is built at the size it has in the story, and shown a little smaller in the hand. */
   .middle {
     --w: min(38vw, 62svh, 700px); transform-origin: 50% 0;
@@ -201,8 +234,9 @@
     li { top: auto; bottom: 6svh; width: auto; left: var(--gut); right: var(--gut); translate: none; }
     li p { margin-top: 12px; }
   }
-  @media (prefers-reduced-motion: reduce) {
-    section { height: auto; }
+  @media (prefers-reduced-motion: reduce), (max-height: 540px) {
+    section, section:not(.brief) { height: auto; }
+    .middle { --w: var(--card); }
     .stage { position: relative; height: auto; }
     .fan { height: 0; }
     .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 40px; padding: calc(var(--card) / 1.44 + 140px) var(--gut) 0; }
