@@ -18,7 +18,7 @@ Winslow takes that somebody away:
 - Someone seals a bet or a prediction for everyone. Its title and date are public today, its text on the day, and nobody can say it was changed.
 - Someone writes to themselves and really cannot peek.
 
-## Run it
+## How to run
 
 Node 22.12 or newer. One command, no keys and no settings:
 
