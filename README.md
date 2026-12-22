@@ -81,7 +81,7 @@ One letter from beginning to end, from a run of `npm run smoke` on December 22, 
 
 ## What is invented
 
-The 16 letters under *Open letters* that came with the site were written by us, and the people in them do not exist. The transactions behind them are real. The test dollar is a token of ours that anyone can mint; the letters contract takes any SEP-41 token, so real USDC would need no change in the code.
+The 17 letters under *Open letters* that came with the site were written by us, and the people in them do not exist. The first page shows what is inside one of them, Emma's, although it is sealed until 2044: we can, because we wrote it, not because we could open it. The transactions behind them are real. The test dollar is a token of ours that anyone can mint; the letters contract takes any SEP-41 token, so real USDC would need no change in the code.
 
 ## In the repository
 
