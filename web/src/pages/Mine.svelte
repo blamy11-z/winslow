@@ -4,7 +4,7 @@
   import { readLetters, type Letter } from '../lib/letters.ts';
   import { complain, me, refreshMe, time } from '../lib/state.svelte.ts';
   import { keptLetters } from '../lib/wallet.ts';
-  import Shelf from '../parts/Shelf.svelte';
+  import Letters from '../parts/Letters.svelte';
 
   const kept = keptLetters();
   let found = $state<Letter[]>([]);
@@ -15,7 +15,7 @@
   const list = $derived(
     kept
       .map((one) => ({ ...one, letter: found.find((letter) => letter.id === one.id) }))
-      .map((one) => ({ ...one, title: one.letter?.everyone?.title ?? (one.to || `Letter ${one.id}`), opensAt: one.letter?.opensAt ?? null })),
+      .map((one) => ({ ...one, title: one.letter?.everyone?.title ?? (one.to ? `For ${one.to}` : `Letter ${one.id}`), opensAt: one.letter?.opensAt ?? null })),
   );
   const ready = $derived(list.filter((one) => one.opensAt !== null && one.opensAt <= time.now).length);
 </script>
@@ -26,7 +26,7 @@
     <p class="muted">{#if kept.length}{ready ? `${ready === 1 ? 'One is' : `${ready} are`} ready to be read. ` : ''}This list lives in this browser only. If you clear it, the links are gone, so keep them somewhere else too.{:else}Letters you seal or open will be listed here, in this browser only.{/if}</p>
   </div>
   {#if kept.length}
-    <div class="shelf"><Shelf letters={list} /></div>
+    <div class="shelf"><Letters letters={list} /></div>
   {:else}
     <div class="acts"><a class="btn" href="#/write">Write a letter</a><a class="btn quiet" href="#/everyone">Read the open ones</a></div>
   {/if}

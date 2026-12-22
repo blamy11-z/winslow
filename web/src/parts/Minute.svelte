@@ -5,7 +5,7 @@
   import { LetterError } from '../lib/errors.ts';
   import { explorer, openLetter, readLetter, sealLetter, type Letter, type Sealed } from '../lib/letters.ts';
   import { board, complain, refreshMe, time } from '../lib/state.svelte.ts';
-  import Back from './Back.svelte';
+  import Envelope from './Envelope.svelte';
 
   const STEPS = { wallet: 'Getting a test wallet', locks: 'Locking it in your browser', ledger: 'Writing it to the ledger', money: '' };
 
@@ -80,7 +80,7 @@
 
 <section class="wrap" id="minute">
   <div class="envelope">
-    <Back id={1} ratio={1.42} flap={shut ? 1 : 0} out={shut ? 0 : 1} seal={shut ? 1 : 0} smooth>
+    <Envelope id={sealed?.id ?? board.count} title={sealed ? `Letter ${sealed.id}` : 'Your letter'} line={letter ? `opens at ${new Date(letter.opensAt).toLocaleTimeString('en-US')}` : 'opens in one minute'} flap={shut ? 1 : 0} out={shut ? 0 : 1} seal={shut ? 1 : 0} smooth pixels={560}>
       {#snippet sheet()}
         {#if read}
           <span class="read">{read}</span>
@@ -88,7 +88,7 @@
           <textarea bind:this={field} bind:value={words} maxlength="280" placeholder="Write a line on this paper. In a minute you get it back." aria-label="A line to seal for one minute" disabled={shut}></textarea>
         {/if}
       {/snippet}
-    </Back>
+    </Envelope>
   </div>
   <div class="side" aria-live="polite">
     {#if read}
@@ -116,17 +116,18 @@
 </section>
 
 <style>
-  section { --w: min(42vw, 640px); display: grid; grid-template-columns: var(--w) minmax(0, 1fr); gap: 48px clamp(40px, 6vw, 110px); align-items: end; padding-top: calc(var(--section) + var(--w) * 0.36); scroll-margin-top: calc(8svh - var(--section)); }
-  textarea, .read { display: block; width: 100%; height: calc(var(--w) * 0.4); border: 0; background: none; outline: none; resize: none; padding: 0; color: #2a211b; font: 400 clamp(18px, calc(var(--w) * 0.05), 31px) / 1.32 var(--hand); }
+  section { --w: min(26vw, 40svh, 420px); display: grid; grid-template-columns: 5fr 7fr; gap: 48px clamp(40px, 6vw, 110px); align-items: end; padding-top: calc(var(--section) + var(--w) * 0.92); scroll-margin-top: calc(5svh - var(--section)); }
+  .envelope { justify-self: center; }
+  textarea, .read { display: block; width: 100%; height: calc(var(--w) * 0.62); border: 0; background: none; outline: none; resize: none; padding: 0; color: #2a211b; font: 400 clamp(18px, calc(var(--w) * 0.068), 29px) / 1.3 var(--hand); }
   .read { white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; }
   textarea::placeholder { color: var(--muted); opacity: 0.9; }
-  .side { padding-bottom: clamp(0px, 2vw, 34px); min-height: calc(var(--w) * 0.62); align-content: end; }
+  .side { padding-bottom: clamp(0px, 2vw, 34px); min-height: calc(var(--w) * 1.05); align-content: center; }
   .side p { margin-top: 22px; max-width: 42ch; }
   .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; margin-top: 30px; }
   .big { font-weight: 500; font-size: clamp(60px, 8vw, 140px); line-height: 1; letter-spacing: -0.055em; margin-left: -0.05em; font-variant-numeric: tabular-nums; }
   .no { color: var(--stop); font-weight: 500; }
   @media (max-width: 860px) {
-    section { --w: calc(100vw - 2 * var(--gut)); grid-template-columns: 1fr; gap: 36px; padding-top: calc(var(--section) + var(--w) * 0.66); }
+    section { --w: min(72vw, 320px); grid-template-columns: 1fr; gap: 40px; padding-top: calc(var(--section) + var(--w) * 0.86); }
     .side { min-height: 0; }
     .acts .btn { flex: 1; }
   }

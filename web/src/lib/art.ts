@@ -82,17 +82,3 @@ export function weave(canvas: HTMLCanvasElement, id: number, ink: Ink = FAMILY[i
   flat.fillStyle = fill;
   flat.fillRect(0, 0, canvas.width, canvas.height);
 }
-
-/** Faint fibres for paper, painted once and shared by every envelope as the CSS variable --grain. */
-export function layGrain(): void {
-  const size = 160;
-  const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });
-  const flat = canvas.getContext('2d')!;
-  const dots = flat.createImageData(size, size);
-  for (let at = 0; at < dots.data.length; at += 4) {
-    const dark = Math.random() < 0.5;
-    dots.data.set(dark ? [42, 26, 12, Math.random() * 14] : [255, 250, 240, Math.random() * 14], at);
-  }
-  flat.putImageData(dots, 0, 0);
-  document.documentElement.style.setProperty('--grain', `url(${canvas.toDataURL()})`);
-}

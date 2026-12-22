@@ -1,15 +1,14 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { usd, when } from '../lib/format.ts';
+  import { shortDay, usd, when } from '../lib/format.ts';
   import { sealLetter } from '../lib/letters.ts';
   import { LONGEST_VOICE, mediaUrl, preparePhoto, recordVoice } from '../lib/media.ts';
   import { MOMENTS, REASONS, forField, momentOf, type Choice } from '../lib/presets.ts';
   import { go } from '../lib/router.svelte.ts';
   import { MAX_SEALED, type Picture } from '../lib/sealing.ts';
   import { board, complain, loadBoard, refreshMe, say } from '../lib/state.svelte.ts';
-  import Front from '../parts/Front.svelte';
+  import Envelope from '../parts/Envelope.svelte';
   import Voice from '../parts/Voice.svelte';
-  import Whole from '../parts/Whole.svelte';
 
   let { reason: key }: { reason: string } = $props();
   const reason = REASONS.find((one) => one.key === key);
@@ -125,7 +124,7 @@
     step = undefined;
   }
 
-  const address = $derived(everyone && title.trim() ? title.trim() : to.trim() || 'Your letter');
+  const address = $derived(everyone && title.trim() ? title.trim() : to.trim() ? `For ${to.trim()}` : 'Your letter');
   const shownDay = $derived(choice === 'minute' ? opened + 60_000 : opensAt);
 </script>
 
@@ -167,7 +166,10 @@
     </div>
 
     <aside>
-      <div class="face"><Front id={board.count} ratio={1.7} title={address} from={from.trim()} opensAt={shownDay} /></div>
+      <div class="face">
+        <div class="cover"><Envelope id={board.count} title={address} line={Number.isFinite(shownDay) ? shortDay(shownDay) : ''} /></div>
+        <p class="muted">Until the day comes, this is all anyone can see.</p>
+      </div>
 
       <fieldset>
         <legend>When does it open?</legend>
@@ -197,9 +199,9 @@
 
   {#if step}
     <div class="sealing" role="status">
-      <Whole id={board.count} title={address} from={from.trim()} opensAt={shownDay} turned={at < 2} shut={at > 0}>
-        {#snippet sheet()}<span class="sheet-text">{text.slice(0, 260)}</span>{/snippet}
-      </Whole>
+      <Envelope id={board.count} title={address} line={shortDay(shownDay)} flap={at > 0 ? 1 : 0} out={at > 0 ? 0 : 1} seal={at > 0 ? 1 : 0} smooth>
+        {#snippet sheet()}<span class="sheet-text">{text.slice(0, 500)}</span>{/snippet}
+      </Envelope>
       <ol>
         {#each STEPS as [name, label], i (name)}
           {#if name !== 'money' || cents}<li class={{ now: i === at, past: i < at }}>{label}</li>{/if}
@@ -238,7 +240,9 @@
   .tools label:focus-within { outline: 2px solid var(--ink); outline-offset: 3px; }
 
   aside { position: sticky; top: 28px; }
-  .face { --w: clamp(280px, 30vw, 440px); width: max-content; margin-bottom: 40px; border-radius: 10px; box-shadow: 0 24px 38px -20px rgb(40 24 10 / 0.42); transform: rotate(-1.6deg); }
+  .face { --w: clamp(160px, 14vw, 226px); display: flex; align-items: flex-end; gap: 36px; margin-bottom: 40px; }
+  .face p { max-width: 17ch; padding-bottom: 10px; }
+  .cover { transform: rotate(-4deg); margin: 6px 0 0 10px; }
   fieldset { border: 0; padding: 0; margin-top: 26px; min-width: 0; }
   legend { padding: 0; margin-bottom: 12px; font-weight: 500; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -250,8 +254,8 @@
   .seal { width: 100%; max-width: 360px; margin: 34px 0 14px; }
   .no { color: var(--stop); font-weight: 500; }
 
-  .sealing { --w: min(38vw, 560px); position: absolute; inset: 0; display: flex; justify-content: center; align-items: flex-start; gap: clamp(36px, 6vw, 110px); padding-top: calc(var(--w) * 0.62); }
-  .sheet-text { display: block; font: 400 calc(var(--w) * 0.042)/1.4 var(--hand); color: #2a211b; white-space: pre-wrap; }
+  .sealing { --w: min(26vw, 36svh, 400px); position: absolute; inset: 0; display: flex; justify-content: center; align-items: flex-start; gap: clamp(36px, 6vw, 110px); padding-top: calc(var(--w) * 1); }
+  .sheet-text { display: block; font: 400 calc(var(--w) * 0.058)/1.36 var(--hand); color: #2a211b; white-space: pre-wrap; }
   ol { list-style: none; padding: 0; margin-top: clamp(0px, 4vw, 70px); }
   li { font-size: clamp(22px, 2.2vw, 34px); font-weight: 500; line-height: 1.6; letter-spacing: -0.028em; color: color-mix(in srgb, var(--ink) 26%, var(--ground)); transition: color 0.4s; }
   .now { color: var(--ink); }
@@ -272,7 +276,7 @@
     .who { grid-template-columns: 1fr; gap: 6px; }
     .line { flex-wrap: wrap; }
     .seal, .own { max-width: none; }
-    .sealing { --w: 78vw; flex-direction: column; align-items: center; justify-content: flex-start; }
+    .sealing { --w: 56vw; flex-direction: column; align-items: center; justify-content: flex-start; }
     ol { align-self: center; margin-top: 0; }
   }
 </style>

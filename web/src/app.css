@@ -2,7 +2,7 @@
   --ground: #e8e4dc; /* the cream in every letter's highlight, a shade down */
   --lift: #f3f0ea; /* panels and fields */
   --ink: #1d1916;
-  --muted: #665f57;
+  --muted: #625b53;
   --back: #3f6a43; /* only for a letter that is open */
   --stop: #a2432c; /* only for a refusal */
   --line: rgb(29 25 22 / 0.13);
@@ -60,7 +60,7 @@ canvas { display: block; }
   .page { padding-block: 20px 88px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 }
 .printed { display: none !important; }
 @media print {
