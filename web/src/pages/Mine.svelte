@@ -4,7 +4,7 @@
   import { readLetters, type Letter } from '../lib/letters.ts';
   import { complain, me, refreshMe, time } from '../lib/state.svelte.ts';
   import { keptLetters } from '../lib/wallet.ts';
-  import Panes from '../parts/Panes.svelte';
+  import Letters from '../parts/Letters.svelte';
 
   const kept = keptLetters();
   let found = $state<Letter[]>([]);
@@ -26,7 +26,7 @@
     <p class="muted">{#if kept.length}{ready ? `${ready === 1 ? 'One is' : `${ready} are`} ready to be read. ` : ''}This list lives in this browser only. If you clear it, the links are gone, so keep them somewhere else too.{:else}Letters you seal or open will be listed here, in this browser only.{/if}</p>
   </div>
   {#if kept.length}
-    <div class="shelf"><Panes items={list} /></div>
+    <div class="shelf"><Letters letters={list} /></div>
   {:else}
     <div class="acts"><a class="btn" href="#/write">Write a letter</a><a class="btn quiet" href="#/everyone">Read the open ones</a></div>
   {/if}

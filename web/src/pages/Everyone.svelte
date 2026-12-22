@@ -1,15 +1,13 @@
 <script lang="ts">
   import { count } from '../lib/format.ts';
-  import { board, read, time } from '../lib/state.svelte.ts';
+  import { board, time } from '../lib/state.svelte.ts';
   import type { Letter } from '../lib/letters.ts';
-  import Panes from '../parts/Panes.svelte';
+  import Letters from '../parts/Letters.svelte';
+  import Opened from '../parts/Opened.svelte';
 
   const waiting = $derived(board.letters.filter((letter) => letter.opensAt > time.now).sort((a, b) => a.opensAt - b.opensAt));
   const opened = $derived(board.letters.filter((letter) => letter.opensAt <= time.now).sort((a, b) => b.opensAt - a.opensAt));
-  const card = ({ id, everyone, opensAt }: Letter) => ({ id, link: everyone!.link, title: everyone!.title, opensAt, everyone: true });
-  $effect(() => {
-    for (const letter of opened) read.open(letter);
-  });
+  const card = ({ id, everyone, opensAt }: Letter) => ({ id, link: everyone!.link, title: everyone!.title, opensAt });
 </script>
 
 <main class="wrap page">
@@ -22,13 +20,13 @@
   {#if waiting.length}
     <section>
       <h2>Still waiting <span class="muted num">{waiting.length}</span></h2>
-      <Panes items={waiting.map(card)} />
+      <Letters letters={waiting.map(card)} />
     </section>
   {/if}
   {#if opened.length}
     <section>
       <h2>Already open <span class="muted num">{opened.length}</span></h2>
-      <Panes items={opened.map(card)} />
+      <Opened letters={opened} />
     </section>
   {/if}
 
