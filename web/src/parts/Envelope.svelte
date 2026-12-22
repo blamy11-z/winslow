@@ -21,7 +21,7 @@
   const stock = $derived(stockOf(number));
 </script>
 
-<span class={['envelope', { smooth, closing: smooth && flap === 1, closed: flap === 1 && out === 0, turned: flap < 0.5 }]} style:--paper={stock.paper} style:--on={stock.ink} style:--lining={stock.lining} style:--wax={wax(number, WAX)} style:--flap={flap} style:--out={out}>
+<span class={['envelope', { smooth, closing: smooth && flap === 1, closed: flap === 1 && out === 0, opened: flap < 1, turned: flap < 0.5, dark: stock.dark }]} style:--paper={stock.paper} style:--on={stock.ink} style:--lining={stock.lining} style:--wax={wax(number, WAX)} style:--flap={flap} style:--out={out}>
   <span class="hollow"></span>
   <span class="lid lined"><i></i><i class="in"></i></span>
   {#if sheet}<span class="slot"><span class="sheet">{@render sheet()}</span></span>{/if}
@@ -34,16 +34,19 @@
 </span>
 
 <style>
-  .envelope { --h: calc(var(--w) / 1.44); --u: calc(var(--h) / 100); --r: calc(var(--u) * 2.4); position: relative; display: block; width: var(--w); height: var(--h); perspective: calc(var(--w) * 3.2); perspective-origin: 50% 0; }
+  .envelope { --h: calc(var(--w) / 1.44); --u: calc(var(--h) / 100); --r: calc(var(--u) * 2.4); --side: 95%; position: relative; display: block; width: var(--w); height: var(--h); perspective: calc(var(--w) * 3.2); perspective-origin: 50% 0; }
+  .dark { --side: 76%; }
   .envelope > * { position: absolute; display: block; pointer-events: none; }
   .envelope::before { content: ''; position: absolute; inset: 1px; border-radius: var(--r); box-shadow: 0 0 0 1px rgb(40 24 10 / 0.05), 0 calc(var(--u) * 1) calc(var(--u) * 3) rgb(40 24 10 / 0.1), 0 calc(var(--u) * 9) calc(var(--u) * 18) calc(var(--u) * -8) rgb(40 24 10 / 0.34); }
   i { position: absolute; inset: 0; }
-  .hollow { inset: 0 1px 1px; border-radius: var(--r); background: linear-gradient(rgb(30 18 8 / 0.3), rgb(30 18 8 / 0.1) 40%) var(--lining); }
+  .hollow { inset: 1px; border-radius: var(--r); background: linear-gradient(rgb(30 18 8 / 0.3), rgb(30 18 8 / 0.1) 40%) var(--lining); }
 
   /* Plain paper. What tells one panel from the next is only the light on its edge. */
   .side, .foot { inset: 0; }
   .side i, .foot i { border-radius: var(--r); background: var(--grain), var(--paper); }
-  .side i { background: var(--grain), color-mix(in srgb, var(--paper) 95%, #2a1a0c); }
+  .side i { background: var(--grain), color-mix(in srgb, var(--paper) var(--side), #1c1008); }
+  /* Folded open there is no round corner at the hinge. */
+  .opened .hollow, .opened .side i { border-top-left-radius: 0; border-top-right-radius: 0; }
   .left i { clip-path: polygon(0 0, 52% 55%, 52% 60%, 0 100%); }
   .right i { clip-path: polygon(100% 0, 48% 55%, 48% 60%, 100% 100%); }
   .foot { filter: drop-shadow(0 calc(var(--u) * -0.25) calc(var(--u) * 0.5) rgb(30 18 8 / 0.16)); }
@@ -54,7 +57,7 @@
   .shut { transform: rotateX(calc((1 - var(--flap)) * 180deg)); filter: drop-shadow(0 calc(var(--u) * 0.6) calc(var(--u) * 1.1) rgb(30 18 8 / 0.24)); }
   .shut i { background: var(--grain), color-mix(in srgb, var(--paper) 96%, #fff); border-radius: var(--r) var(--r) 0 0; clip-path: polygon(0 0, 100% 0, 54.4% 94.4%, 52.6% 97.4%, 50.8% 98.9%, 49.2% 98.9%, 47.4% 97.4%, 45.6% 94.4%); }
   /* The lined face is drawn pointing up, above the envelope, and folds down with the flap. */
-  .lined { top: -68%; transform-origin: 50% 100%; transform: rotateX(calc(var(--flap) * -180deg)); filter: drop-shadow(0 0 1px rgb(30 18 8 / 0.2)); }
+  .lined { top: calc(1px - 68%); transform-origin: 50% 100%; transform: rotateX(calc(var(--flap) * -180deg)); filter: drop-shadow(0 0 1px rgb(30 18 8 / 0.2)); }
   .lined i { background: color-mix(in srgb, var(--paper) 97%, #2a1a0c); clip-path: polygon(0 100%, 100% 100%, 54.4% 5.6%, 52.6% 2.6%, 50.8% 1.1%, 49.2% 1.1%, 47.4% 2.6%, 45.6% 5.6%); }
   .lined .in { background: linear-gradient(transparent 70%, rgb(30 18 8 / 0.14)) var(--lining); clip-path: polygon(5.4% 100%, 94.6% 100%, 53.6% 13.4%, 51.8% 11%, 50% 10.4%, 48.2% 11%, 46.4% 13.4%); }
 

@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { stockOf } from '../lib/paper.ts';
+  import { OAT, SAND, stockOf } from '../lib/paper.ts';
   import { EMMA } from '../lib/examples.ts';
   import { longDay } from '../lib/format.ts';
   import type { Letter } from '../lib/letters.ts';
   import { REASONS, momentOf } from '../lib/presets.ts';
-  import { board, time } from '../lib/state.svelte.ts';
+  import { board } from '../lib/state.svelte.ts';
   import Clock from '../parts/Clock.svelte';
   import Envelope from '../parts/Envelope.svelte';
   import Hero from '../parts/Hero.svelte';
@@ -17,25 +17,18 @@
   /** Anyone can seal a letter for everyone, so this page only shows the examples that came with the site. */
   const examples = $derived(board.letters.filter((letter) => letter.from === board.letters.at(-1)?.from));
   const waiting = $derived(examples.filter((letter) => letter.opensAt > now).sort((a, b) => a.opensAt - b.opensAt));
-  const opened = $derived(examples.filter((letter) => letter.opensAt <= time.now).sort((a, b) => a.opensAt - b.opensAt));
+  const opened = $derived(examples.filter((letter) => letter.opensAt <= now).sort((a, b) => b.opensAt - a.opensAt));
 
-  /** Emma's letter in the middle, and around it four that wait from days to decades. */
+  /** Emma's letter in the middle, on white. Next to it the lightest paper, at the ends a darker one, from days to decades. */
   const hand = $derived.by((): Letter[] => {
-    const middle = waiting.find((letter) => letter.id === EMMA.id) ?? waiting[Math.floor(waiting.length / 2)];
-    const others = waiting.filter((letter) => letter !== middle);
-    if (!middle || others.length < 4) return [];
-    const used = new Set([stockOf(middle.id)]);
-    const picked: Letter[] = [];
-    for (let i = 0; i < 4; i++) {
-      // The letter at this distance, or the nearest later one on other paper.
-      const from = Math.round((i * (others.length - 1)) / 3);
-      const free = [...others.slice(from), ...others.slice(0, from).reverse()].filter((letter) => !picked.includes(letter));
-      const next = free.find((letter) => !used.has(stockOf(letter.id))) ?? free[0]!;
-      used.add(stockOf(next.id));
-      picked.push(next);
-    }
-    const [a, b, c, d] = picked.sort((x, y) => x.opensAt - y.opensAt);
-    return [a!, b!, middle, c!, d!];
+    const emma = waiting.find((letter) => letter.id === EMMA.id);
+    const on = (paper: string) => waiting.filter((letter) => stockOf(letter.id).paper === paper);
+    const [light, sand] = [on(OAT), on(SAND)];
+    if (!emma || light.length < 3 || sand.length < 2) return [];
+    const near = [light[light.length >> 1]!, light.at(-2)!];
+    if (near[0] === near[1]) near[0] = light[0]!;
+    const [a, b, c, d] = [sand[0]!, ...near, sand.at(-1)!].sort((x, y) => x.opensAt - y.opensAt);
+    return [a!, b!, emma, c!, d!];
   });
   const row = $derived(
     waiting

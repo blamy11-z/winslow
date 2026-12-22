@@ -65,7 +65,8 @@ export function wax(id: number, color: string): string {
 
 /** Faint fibres for paper, painted once and shared by every envelope as the CSS variable --grain. */
 export function layGrain(): void {
-  const size = 160;
+  // Twice as fine as it is shown, for sharp screens.
+  const size = 320;
   const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });
   const flat = canvas.getContext('2d')!;
   const dots = flat.createImageData(size, size);
@@ -74,5 +75,5 @@ export function layGrain(): void {
     dots.data.set(Math.random() < 0.5 ? [42, 26, 12, strength] : [255, 250, 240, strength], at);
   }
   flat.putImageData(dots, 0, 0);
-  document.documentElement.style.setProperty('--grain', `url(${canvas.toDataURL()})`);
+  document.documentElement.style.setProperty('--grain', `url(${canvas.toDataURL()}) 0 0 / 160px`);
 }
