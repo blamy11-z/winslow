@@ -35,12 +35,13 @@ class Read {
 }
 export const read = new Read();
 
-export const note = $state({ text: '', bad: false, link: '' });
+/** The words stay while it fades out, so `on` says whether it is there. */
+export const note = $state({ on: false, text: '', bad: false, link: '' });
 let hide: ReturnType<typeof setTimeout>;
 export function say(text: string, { bad = false, hash = '' } = {}): void {
-  Object.assign(note, { text, bad, link: hash ? explorer(hash) : '' });
+  Object.assign(note, { on: true, text, bad, link: hash ? explorer(hash) : '' });
   clearTimeout(hide);
-  hide = setTimeout(() => (note.text = ''), bad ? 9000 : 6000);
+  hide = setTimeout(() => (note.on = false), bad ? 9000 : 6000);
 }
 export const complain = (error: unknown): void => say(error instanceof Error ? error.message : 'Something went wrong. Please try again.', { bad: true });
 

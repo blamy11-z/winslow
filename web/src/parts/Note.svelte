@@ -2,7 +2,7 @@
   import { note } from '../lib/state.svelte.ts';
 </script>
 
-<div class={['note', { on: note.text, bad: note.bad }]} role="status">
+<div class={['note', { on: note.on, bad: note.bad }]} role="status">
   {note.text}
   {#if note.link}<a href={note.link} target="_blank" rel="noreferrer">See it on Stellar</a>{/if}
 </div>
