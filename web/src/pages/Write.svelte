@@ -92,6 +92,8 @@
     if (step) return;
     if (missing) return hint?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     step = 'wallet';
+    // The button is often far down the page, and what happens now is shown at the top.
+    scrollTo({ top: 0, behavior: 'smooth' });
     try {
       const used = new TextEncoder().encode(text).length + (voice?.bytes.length ?? 0);
       const small = photo ? await preparePhoto(photo, Math.min(96_000, MAX_SEALED - 3_000 - used)) : undefined;

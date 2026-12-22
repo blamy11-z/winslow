@@ -60,7 +60,7 @@
     </section>
   {/if}
 
-  <Clock waiting={[hand[0], hand[1], hand[4]].filter((letter) => letter !== undefined)} />
+  <Clock waiting={[hand[0], hand[2], hand[4]].filter((letter) => letter !== undefined)} />
 
   <section class="wrap fact">
     <p>Over <b>20 million letters</b> to the future have gone through one website. Its terms ask people to leave out sensitive personal information. <b>Here there is nobody who could look.</b></p>
