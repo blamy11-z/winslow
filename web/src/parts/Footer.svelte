@@ -12,6 +12,6 @@
 <style>
   footer { display: flex; justify-content: space-between; gap: 14px 40px; padding: 30px var(--gut) 36px; font-size: 15px; color: var(--muted); border-top: 1px solid var(--line); }
   nav { display: flex; gap: 26px; white-space: nowrap; }
-  nav a { padding-block: 10px; margin-block: -10px; }
+  nav a { padding-block: 11px; margin-block: -11px; }
   @media (max-width: 860px) { footer { flex-direction: column; } }
 </style>

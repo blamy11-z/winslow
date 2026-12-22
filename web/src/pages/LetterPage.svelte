@@ -3,7 +3,7 @@
   import { calendarFile, download } from '../lib/calendar.ts';
   import { signatureOf } from '../lib/clock.ts';
   import { LetterError, trouble } from '../lib/errors.ts';
-  import { day, left, shortDay, usd, when } from '../lib/format.ts';
+  import { day, left, usd, when } from '../lib/format.ts';
   import { explorer, giveBack, giveMoney, isKept, keepSignature, openLetter, outsideOf, readLetter, takeMoney, type Letter } from '../lib/letters.ts';
   import { mediaUrl } from '../lib/media.ts';
   import { NETWORK } from '../lib/network.ts';
@@ -13,7 +13,7 @@
   import { board, complain, me, refreshMe, say, time } from '../lib/state.svelte.ts';
   import { keepLetter, keptLetters } from '../lib/wallet.ts';
   import { copy } from '../parts/copy.ts';
-  import Envelope from '../parts/Envelope.svelte';
+  import Glass from '../parts/Glass.svelte';
   import Qr from '../parts/Qr.svelte';
   import Voice from '../parts/Voice.svelte';
 
@@ -30,7 +30,7 @@
   let content = $state<Content>();
   let opening = $state(false);
   let paper = $state<HTMLElement>();
-  /** The first words, while the sheet comes out of the envelope. */
+  /** The words, while the glass over them turns flat. */
   let peek = $state('');
   let refused = $state('');
   let working = $state('');
@@ -83,9 +83,8 @@
     opening = true;
     try {
       const [inside] = await Promise.all([patiently(() => openLetter(letter!, link)), pause(calm ? 0 : 500)]);
-      // The seal breaks, the flap goes up, the sheet comes out. Then there is time to read.
       peek = inside.text || 'Something is inside.';
-      await pause(calm ? 0 : 2300);
+      await pause(calm ? 0 : 2900);
       content = inside;
       scrollTo({ top: 0, behavior: 'instant' });
       await tick();
@@ -140,11 +139,10 @@
     </div>
   {:else if letter && content}
     <article>
-      <div class="lying"><Envelope {id} flap={0} out={0} seal={0} /></div>
       <div class="inside">
         <div class="paper" bind:this={paper} tabindex="-1">
           <p class="small muted">{outside?.to ? `To ${outside.to}. ` : ''}Sealed {when(letter.sealedAt)}{letter.everyone ? `, “${letter.everyone.title}”` : ''}</p>
-          {#if content.text}<div class={['words', { few: content.text.length < 240 }]}>{content.text}</div>{/if}
+          {#if content.text}<div class={['words', content.text.length < 140 ? 'few' : content.text.length < 480 ? 'some' : '']}>{content.text}</div>{/if}
           {#if photo}<img src={photo} alt="Sealed with the letter" />{/if}
           {#if voice}<Voice src={voice} />{/if}
           {#if outside?.from}<p class="signed">{outside.from}</p>{/if}
@@ -163,11 +161,7 @@
     </article>
   {:else if letter && wait}
     <div class="shut">
-      <div class={['cover', { up: peek }]}>
-        <Envelope {id} {title} line={shortDay(letter.opensAt)} flap={peek ? 0 : 1} out={peek ? 1 : 0} seal={peek ? 0 : 1} smooth pixels={600}>
-          {#snippet sheet()}<span class="peek">{peek.slice(0, 500)}</span>{/snippet}
-        </Envelope>
-      </div>
+      <div class="pane"><Glass {id} text={peek || undefined} clear={peek ? 1 : 0} size={0.068} rib={24} fit={Boolean(peek)} live label={peek || `${title}, sealed`} /></div>
       <div class="side">
         {#if !link}
           <p class="muted">Letter {id}</p>
@@ -228,17 +222,13 @@
       <section class="keep back"><div></div><div><p>Nobody took the {usd(inside)} for a year.</p><div class="acts"><button type="button" class="btn quiet" disabled={Boolean(working)} onclick={() => act('back', () => giveBack(id), `${usd(inside)} is back with you.`)}>Take it back</button></div></div></section>
     {/if}
   {:else}
-    <div class="shut"><div class="cover"><Envelope id={Number.isInteger(id) ? id : 0} /></div><div class="side"><p class="muted">Looking for letter {id}…</p></div></div>
+    <div class="shut"><div class="pane"><Glass id={Number.isInteger(id) ? id : 0} size={0.068} rib={24} /></div><div class="side"><p class="muted">Looking for letter {id}…</p></div></div>
   {/if}
 </main>
 
 <style>
-  .shut { --w: min(41vw, 74svh, 640px); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 48px clamp(40px, 5.6vw, 100px); align-items: center; }
-  .cover { justify-self: center; animation: arrive 0.9s var(--ease); transition: transform 0.9s var(--ease); }
-  /* Makes room above for the flap and the sheet. */
-  .up { transform: translateY(calc(var(--w) * 0.18)) scale(0.84); transform-origin: 50% 100%; }
-  @keyframes arrive { from { transform: translateY(60px) rotate(-3deg); opacity: 0; } }
-  .peek { display: block; font: 400 calc(var(--w) * 0.042)/1.4 var(--hand); color: #2a211b; white-space: pre-wrap; }
+  .shut { display: grid; grid-template-columns: 6fr 6fr; gap: 48px clamp(40px, 5vw, 90px); align-items: center; }
+  .pane { height: min(600px, 66svh); border-radius: 6px; overflow: hidden; }
   .big { font-size: clamp(60px, 8.6vw, 150px); letter-spacing: -0.055em; margin: 6px 0 18px -0.05em; }
   .rest { font-size: clamp(18px, 1.4vw, 21px); max-width: 44ch; }
   .refused { color: var(--stop); font-weight: 500; max-width: 48ch; }
@@ -247,6 +237,7 @@
   .acts { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 28px; }
   .facts { margin-top: 44px; max-width: 640px; }
   .facts > * > :first-child { color: var(--muted); }
+  .facts a { padding-block: 11px; margin-block: -11px; }
   .facts > *:first-child { border-top: 1px solid var(--line); padding-top: 15px; }
   .add { margin-left: 10px; }
   .gift form { display: flex; align-items: center; gap: 12px; }
@@ -254,20 +245,20 @@
   .gift input:focus { border-color: var(--ink); }
   .gift input::-webkit-inner-spin-button { display: none; }
 
-  .keep { --w: min(41vw, 74svh, 640px); display: grid; grid-template-columns: var(--w) minmax(0, 1fr); gap: 40px clamp(40px, 5.6vw, 100px); align-items: center; margin-top: var(--section); }
+  .keep { display: grid; grid-template-columns: 6fr 6fr; gap: 40px clamp(40px, 5vw, 90px); align-items: center; margin-top: var(--section); }
   .keep h2 { font-size: clamp(32px, 3.6vw, 60px); }
   .keep p { margin-top: 18px; max-width: 46ch; }
   .qr { justify-self: center; width: clamp(200px, 20vw, 300px); }
   .back { margin-top: 48px; }
 
-  article { --w: clamp(170px, 21vw, 350px); display: grid; grid-template-columns: var(--w) minmax(0, 820px); gap: 40px clamp(36px, 5vw, 90px); align-items: start; }
-  .lying { position: sticky; top: 32px; padding-top: calc(var(--w) * 0.54); transform: rotate(-4deg); }
+  article { max-width: 1000px; margin-inline: auto; }
   .inside { display: grid; gap: 34px; animation: appear 0.9s var(--ease) backwards; }
   @keyframes appear { from { opacity: 0; transform: translateY(34px); } }
   .paper:focus { outline: none; }
-  .paper { display: grid; gap: clamp(26px, 2.6vw, 42px); padding: clamp(26px, 4vw, 72px); border-radius: 5px; background: linear-gradient(#fffdf7, #faf4e8); box-shadow: 0 1px 2px rgb(40 24 10 / 0.12), 0 34px 54px -30px rgb(40 24 10 / 0.42); }
-  .words { font: 400 clamp(20px, 1.5vw, 25px)/1.55 var(--hand); white-space: pre-wrap; overflow-wrap: anywhere; }
-  .few { font-size: clamp(25px, 2.3vw, 38px); line-height: 1.3; letter-spacing: -0.012em; }
+  .paper { display: grid; gap: clamp(26px, 2.8vw, 46px); padding-bottom: 20px; }
+  .words { font: 400 clamp(21px, 1.75vw, 28px)/1.5 var(--hand); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .some { font-size: clamp(25px, 2.7vw, 42px); line-height: 1.34; letter-spacing: -0.012em; }
+  .few { font: 500 clamp(30px, 4vw, 62px)/1.18 var(--hand); letter-spacing: -0.018em; }
   .signed { font: 401 italic 24px/1.2 var(--hand); }
   .paper img { max-width: 100%; max-height: 80svh; border-radius: 4px; }
   .money { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 0 4px; }
@@ -280,11 +271,10 @@
   .lost p { margin-top: 22px; max-width: 46ch; }
 
   @media (max-width: 860px) {
-    .shut, .keep, article { grid-template-columns: minmax(0, 1fr); }
-    .shut { --w: calc(100vw - 2 * var(--gut)); gap: 34px; }
-    .up { transform: none; margin-top: calc(var(--w) * 0.52); }
+    .shut, .keep { grid-template-columns: minmax(0, 1fr); }
+    .shut { gap: 34px; }
+    .pane { height: 64vw; }
     .qr { justify-self: start; }
-    .lying { display: none; }
     .big { font-size: 18.5vw; }
     .acts .btn { flex: 1; }
     .facts > * { flex-wrap: wrap; gap: 4px 20px; }

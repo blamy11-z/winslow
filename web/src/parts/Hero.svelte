@@ -1,87 +1,96 @@
 <script lang="ts">
-  // The first screen: five sealed letters held like a hand of cards. Scrolling picks the one in the middle and tells
-  // its story: it is written, sealed, waits eighteen years and opens.
-  import { onMount, untrack } from 'svelte';
+  // The first screen: a letter behind ribbed glass. Scrolling lets the years go by; on the day the glass turns flat.
+  import { onMount } from 'svelte';
   import type { Letter } from '../lib/letters.ts';
-  import { longDay, shortDay } from '../lib/format.ts';
+  import { EMMA } from '../lib/examples.ts';
+  import { longDay } from '../lib/format.ts';
+  import { Glazier, linesOf, type Words } from '../lib/glass.ts';
   import { glideThrough } from '../lib/glide.ts';
-  import Envelope from './Envelope.svelte';
 
-  /** Five letters, the one in the middle with its text. */
-  let { letters, text }: { letters: Letter[]; text: string } = $props();
+  let { letter, text }: { letter: Letter | undefined; text: string } = $props();
 
-  const MIDDLE = 2;
-  const story = $derived(letters[MIDDLE]);
-  const titleOf = (i: number) => letters[i]?.everyone?.title ?? '';
-  const dayOf = (i: number) => (letters[i] ? shortDay(letters[i].opensAt) : '');
-  const firstYear = $derived(story ? new Date(story.sealedAt).getFullYear() : 2026);
-  const lastYear = $derived(story ? new Date(story.opensAt).getFullYear() : 2044);
-  const steps = $derived([
-    { title: 'Write it now.', text: 'Words, a photo, half a minute of your voice, some money. It is locked in your browser before it goes anywhere.' },
-    { title: 'Pick the day.', text: `This one is for Emma’s eighteenth birthday${story ? `, ${longDay(story.opensAt)}` : ''}.` },
-    { title: 'It stays shut.', text: 'The key is only made on that day. Until then nobody has it: not us, not a court, not you.' },
-    { title: 'Then it opens.', text: 'For whoever has the link you gave them. The photo, the voice and the money are inside with the words.' },
-  ]);
+  const from = $derived(letter?.sealedAt ?? Date.now());
+  const to = $derived(letter?.opensAt ?? Date.now());
 
   /** How much of the story has been told, 0 to 1. It follows the scrolling, but never faster than one can look. */
   let told = $state(0);
   let section = $state<HTMLElement>();
+  let stage = $state<HTMLElement>();
+  let canvas = $state<HTMLCanvasElement>();
   let say = $state<HTMLElement>();
-  let fan = $state<HTMLElement>();
-  let start = $state(500);
-  /** How large the middle envelope is in the hand, against its size in the story. */
-  let small = $state(0.86);
+  let plain = $state(false);
 
-  const between = (from: number, to: number) => {
-    const part = Math.min(1, Math.max(0, (told - from) / (to - from)));
+  const between = (start: number, end: number) => {
+    const part = Math.min(1, Math.max(0, (told - start) / (end - start)));
     return part * part * (3 - 2 * part);
   };
   const leaving = $derived(between(0, 0.1));
-  const moving = $derived(between(0.01, 0.12));
-  const seal = $derived(1 - between(0.09, 0.11) + between(0.435, 0.46) - between(0.8, 0.82));
-  const flap = $derived(1 - between(0.105, 0.17) + between(0.36, 0.43) - between(0.82, 0.88));
-  const out = $derived(between(0.16, 0.23) - between(0.29, 0.36) + between(0.87, 0.95));
-  const waiting = $derived(Math.min(1, Math.max(0, (told - 0.52) / 0.22)));
-  const year = $derived(firstYear + Math.round((lastYear - firstYear) * waiting));
-  const step = $derived(told < 0.1 ? -1 : told < 0.285 ? 0 : told < 0.5 ? 1 : told < 0.79 ? 2 : 3);
+  const rising = $derived(between(0.02, 0.15));
+  const passed = $derived(between(0.13, 0.68));
+  const clear = $derived(between(0.7, 0.94));
+  const open = $derived(told > 0.69);
+  const day = $derived(longDay(from + (to - from) * passed));
 
-  function measure() {
-    const [side, , middle] = fan?.children ?? [];
-    if (side && middle) small = (side as HTMLElement).offsetWidth / (middle as HTMLElement).offsetWidth;
-    if (say) start = say.offsetTop + say.offsetHeight + Math.max(26, innerHeight * 0.062);
-  }
   onMount(() => {
-    measure();
-    void document.fonts.ready.then(measure);
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const release = glideThrough(section!, 6);
+    let glazier: Glazier | null = null;
+    let words: Words | null = null;
+    let density = 1;
+    /** Where the words begin on the first screen and in the story, and how high the stage is. */
+    let place = { first: 500, story: 300, height: 900, rib: 30 };
+
+    function build() {
+      if (!stage || !say || !canvas) return;
+      const { clientWidth: width, clientHeight: height } = stage;
+      const small = width <= 860;
+      const side = small ? 22 : Math.max(49, (width - 1480) / 2);
+      const story = height * (small ? 0.34 : 0.37);
+      const setting = { size: Math.min(104, width * (small ? 0.092 : 0.066)), left: side, top: story, width: width - side * 2, leading: 1.18 };
+      // As large as it can be with every line on the screen.
+      while (setting.size > 18 && linesOf(text, setting).reduce((sum, line) => sum + (line ? 1 : 0.5), 0) * setting.size * setting.leading > height * 0.95 - story) setting.size -= 1;
+      place = { first: say.offsetTop + say.offsetHeight + height * 0.075, story, height, rib: small ? 20 : 30 };
+      if (!glazier) return;
+      if (words) glazier.forget(words);
+      density = Math.min(devicePixelRatio || 1, 1.5);
+      words = glazier.write(text, EMMA.id, width, height, density, setting);
+    }
+
+    glazier = Glazier.on(canvas!);
+    plain = !glazier;
     let frame = 0;
+    void document.fonts.load('500 40px Gambetta').then(() => document.fonts.ready).then(build);
+    const measure = new ResizeObserver(build);
+    measure.observe(stage!);
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const release = still ? () => {} : glideThrough(section!, 6);
+
     let last = performance.now();
     const follow = (now: number) => {
-      const passed = Math.min(0.05, (now - last) / 1000);
+      const gone = Math.min(0.05, (now - last) / 1000);
       last = now;
-      const { top, height } = section!.getBoundingClientRect();
-      const way = Math.min(1, Math.max(0, -top / (height - innerHeight)));
-      // Out of sight nothing has to be shown, so nothing has to be waited for.
-      const next = top + height < 0 ? way : Math.min(way, told + passed * 0.26);
-      if (Math.abs(next - told) > 0.00005) told = Math.max(next, told - passed * 1.6);
       frame = requestAnimationFrame(follow);
+      const { top, bottom, height } = section!.getBoundingClientRect();
+      const way = Math.min(1, Math.max(0, -top / Math.max(1, height - innerHeight)));
+      // Out of sight nothing has to be shown, so nothing has to be waited for.
+      const next = bottom < 0 || still ? way : Math.min(way, told + gone * 0.26);
+      if (Math.abs(next - told) > 0.00005) told = Math.max(next, told - gone * 1.6);
+      if (!glazier || !words || bottom < 0) return;
+      const down = (place.first - place.story) * (1 - rising);
+      glazier.draw(words, density, { time: still ? 3 : now / 1000, clear, edge: (place.story + down) / place.height - 0.055, rib: place.rib, shift: -down });
     };
     frame = requestAnimationFrame(follow);
     return () => {
-      release();
       cancelAnimationFrame(frame);
+      measure.disconnect();
+      release();
     };
-  });
-  $effect(() => {
-    if (letters.length) untrack(measure);
   });
 </script>
 
-<svelte:window onresize={measure} />
+<section bind:this={section} style:--leaving={leaving}>
+  <div class="stage" bind:this={stage}>
+    <canvas bind:this={canvas} aria-hidden="true"></canvas>
+    {#if plain}<p class="plain" style:filter="blur({(1 - clear) * 14}px)">{text}</p>{/if}
 
-<section bind:this={section} style:--leaving={leaving} style:--moving={moving} style:--start="{start}px" style:--open={1 - flap} style:--held={small + (1 - small) * moving}>
-  <div class="stage">
     <div class="say" bind:this={say} inert={leaving > 0.5}>
       <h1>Letters that stay shut <br />until the day you pick.</h1>
       <p>Write to your daughter at eighteen, or to yourself next year. <br />Nobody can open it early, not even you.</p>
@@ -91,89 +100,44 @@
       </div>
     </div>
 
-    <div class="fan" bind:this={fan}>
-      {#each [0, 1, 2, 3, 4] as i (i)}
-        <a class={['t', { middle: i === MIDDLE }]} style:--i={i - MIDDLE} href={letters[i] && `#/l/${letters[i].id}/${letters[i].everyone?.link}`} aria-label={letters[i] && `${titleOf(i)}, opens ${longDay(letters[i].opensAt)}`} inert={i !== MIDDLE && leaving > 0.5}>
-          <span class="in">
-            {#if i === MIDDLE}
-              <Envelope id={letters[i]?.id ?? 1} title={titleOf(i)} line={dayOf(i)} {flap} {out} {seal} pixels={640}>
-                {#snippet sheet()}<span class="letter">{text}</span>{/snippet}
-              </Envelope>
-            {:else}
-              <Envelope id={letters[i]?.id ?? i} title={titleOf(i)} line={dayOf(i)} pixels={540} />
-            {/if}
-          </span>
-        </a>
-      {/each}
+    <div class={['day', { on: leaving > 0.6 }]}>
+      <h2 class="num">{day}</h2>
+      {#if open}
+        <p>It opens. Only here, to show you: <a href={letter && `#/l/${letter.id}/${letter.everyone?.link}`}>the real one</a> is sealed until then.</p>
+      {:else}
+        <p>It stays shut, for a court, for us and for you. The key is only made on the day.</p>
+      {/if}
     </div>
-
-    <ol class="steps">
-      {#each steps as one, i (one.title)}
-        <li class={{ on: step === i }}>
-          {#if i === 2}<span class="year" aria-hidden="true">{year}</span>{/if}
-          <h2>{one.title}</h2>
-          <p>{one.text}</p>
-        </li>
-      {/each}
-    </ol>
+    <p class="sr">{text}</p>
   </div>
 </section>
 
 <style>
-  section { --card: clamp(220px, 23.4vw, 456px); position: relative; height: 520svh; margin-top: -84px; }
-  .stage { position: sticky; top: 0; height: 100svh; min-height: 600px; }
+  section { position: relative; height: 440svh; margin-top: -84px; }
+  .stage { position: sticky; top: 0; height: 100svh; min-height: 600px; overflow: hidden; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .plain { position: absolute; inset: 58svh var(--gut) auto; font: 500 6vw/1.18 var(--hand); white-space: pre-wrap; }
 
-  .say { position: relative; z-index: 3; padding: calc(84px + clamp(12px, 4svh, 54px)) var(--gut) 0; text-align: center; opacity: calc(1 - var(--leaving) * 1.4); transform: translateY(calc(var(--leaving) * -90px)); }
-  h1 { font-size: clamp(52px, min(6.4vw, 10.4svh), 118px); line-height: 0.98; letter-spacing: -0.048em; }
-  .say p { margin-top: clamp(12px, 2.4svh, 24px); font-size: clamp(17px, 1.4vw, 21px); color: var(--muted); }
+  .say, .day { position: relative; z-index: 1; padding: calc(84px + clamp(12px, 4svh, 54px)) var(--gut) 0; text-align: center; }
+  .say { opacity: calc(1 - var(--leaving) * 1.5); transform: translateY(calc(var(--leaving) * -90px)); }
+  h1, h2 { font-size: clamp(52px, min(6.4vw, 10.4svh), 118px); line-height: 0.98; letter-spacing: -0.048em; }
+  p { margin-top: clamp(12px, 2.4svh, 24px); font-size: clamp(17px, 1.4vw, 21px); color: var(--muted); }
   .acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: clamp(16px, 2.8svh, 28px); }
 
-  /* Held: every envelope turns around a point below it. Leaving: they go out the way they lean. */
-  .fan { position: absolute; left: 50%; top: 0; }
-  .t {
-    --w: var(--card);
-    position: absolute; left: calc(var(--w) / -2); top: 0; display: block; text-decoration: none; transform-origin: 50% 140%; z-index: calc(5 - max(var(--i), -1 * var(--i)));
-    transform: translate(calc(var(--i) * var(--card) * 0.765 + var(--leaving) * var(--i) * 54vw), calc(var(--start) + var(--i) * var(--i) * 13px + var(--leaving) * 24svh)) rotate(calc(var(--i) * (5deg + var(--leaving) * 9deg)));
-  }
-  /* The one in the middle is built at the size it has in the story, and shown a little smaller in the hand. */
-  .middle {
-    --w: min(38vw, 62svh, 700px); transform-origin: 50% 0;
-    --at: calc(50svh + 6px - var(--w) / 1.44 * (0.5 - 0.37 * var(--open)));
-    transform: translate(calc(var(--moving) * 19vw), calc(var(--start) + var(--moving) * (var(--at) - var(--start)))) scale(var(--held));
-  }
-  .in { display: block; animation: deal 0.8s var(--ease) calc((var(--i) + 2) * 0.05s) backwards; transition: translate 0.6s var(--ease); }
-  @keyframes deal { from { translate: 0 90px; opacity: 0; } }
-  .t:not(.middle):is(:hover, :focus-visible) .in { translate: 0 -26px; }
-  .letter { display: block; font: 400 calc(var(--w) * 0.0375) / 1.4 var(--hand); white-space: pre-wrap; }
-
-  .steps { list-style: none; padding: 0; }
-  li { position: absolute; left: max(var(--gut), calc(50vw - var(--wrap) / 2)); top: 50svh; width: min(38vw, 660px); translate: 0 -50%; transform: translateY(34px); opacity: 0; visibility: hidden; transition: opacity 0.16s, transform 0.16s, visibility 0s 0.16s; }
-  .on { opacity: 1; visibility: visible; transform: none; transition: opacity 0.4s 0.2s, transform 0.7s var(--ease) 0.2s; }
-  h2 { font-size: clamp(40px, 5.4vw, 98px); }
-  li p { margin-top: 22px; max-width: 34ch; font-size: clamp(18px, 1.45vw, 22px); color: var(--muted); }
-  .year { display: block; margin: 0 0 18px -0.04em; font-size: clamp(84px, 13vw, 230px); font-weight: 500; line-height: 0.9; letter-spacing: -0.06em; font-variant-numeric: tabular-nums; }
-  .year + h2 { font-size: clamp(30px, 3vw, 54px); }
+  .day { position: absolute; inset: 0 0 auto; padding-top: calc(84px + clamp(12px, 5svh, 60px)); opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0s 0.4s; }
+  .on { opacity: 1; visibility: visible; transition-delay: 0s; }
+  .day p { max-width: 58ch; margin-inline: auto; text-wrap: balance; }
+  .day a { color: var(--ink); }
 
   @media (max-width: 860px) {
-    section { --card: min(74vw, 320px); margin-top: -70px; height: 460svh; }
+    section { margin-top: -70px; height: 400svh; }
     .say { padding-top: 92px; }
-    h1 { font-size: clamp(34px, 10.4vw, 72px); }
+    .day { padding-top: 92px; }
+    h1, h2 { font-size: clamp(34px, 10.4vw, 72px); }
     h1 br, .say p br { display: none; }
     .acts { gap: 10px; }
     .acts .btn { flex: 1 1 100%; }
-    .t:not(.middle) { transform: translate(calc(var(--i) * var(--card) * 0.42 + var(--leaving) * var(--i) * 60vw), calc(var(--start) + var(--i) * var(--i) * 13px + var(--leaving) * 12svh)) rotate(calc(var(--i) * 5.5deg)); }
-    .middle { --w: min(84vw, 42svh); --at: calc(32svh - var(--w) / 1.44 * (0.5 - 0.37 * var(--open))); transform: translate(0, calc(var(--start) + var(--moving) * (var(--at) - var(--start)))) scale(var(--held)); }
-    .letter { font-size: calc(var(--w) * 0.044); }
-    li { top: auto; bottom: 6svh; width: auto; left: var(--gut); right: var(--gut); translate: none; }
-    li p { margin-top: 12px; }
   }
-  @media (prefers-reduced-motion: reduce) {
-    section { height: auto; }
-    .stage { position: relative; height: auto; }
-    .fan { height: 0; }
-    .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 40px; padding: calc(var(--card) / 1.44 + 140px) var(--gut) 0; }
-    li { position: static; width: auto; translate: none; transform: none; opacity: 1; visibility: visible; }
-    h2, .year + h2 { font-size: 30px; }
-    .year { display: none; }
-  }
+  @media (prefers-reduced-motion: reduce) { section { height: 220svh; } }
 </style>

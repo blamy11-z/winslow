@@ -20,14 +20,15 @@ export function left(from: number, to: number): { big: string; rest: string } {
   const seconds = Math.ceil((ms % DAY) / 1000);
   const time = `${two(Math.floor(seconds / 3600))}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
   if (days >= 730) {
-    // Counted on the calendar, so that a birthday is a whole number of years away.
-    const start = new Date(from);
-    const end = new Date(to);
+    // Counted in whole days on the calendar, so that a birthday is a whole number of years away at any hour of the day.
+    const start = new Date(new Date(from).setHours(0, 0, 0, 0));
+    const end = new Date(new Date(to).setHours(0, 0, 0, 0));
     let years = end.getFullYear() - start.getFullYear();
     const last = new Date(start);
     last.setFullYear(start.getFullYear() + years);
     if (last > end) last.setFullYear(start.getFullYear() + --years);
-    return { big: count(years, 'year'), rest: count(Math.floor((end.getTime() - last.getTime()) / DAY), 'day') };
+    const more = Math.round((end.getTime() - last.getTime()) / DAY);
+    return { big: count(years, 'year'), rest: more ? count(more, 'day') : '' };
   }
   if (days >= 1) return { big: count(days, 'day'), rest: time };
   if (seconds < 100) return { big: count(seconds, 'second'), rest: '' };
