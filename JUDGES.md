@@ -1,0 +1,26 @@
+# Review Winslow in five minutes
+
+Winslow seals letters, photos, voices and money until a day you pick. Nobody can open them early, the writer included.
+
+**1. Lock a line away for one minute (2 min).** Run `npm start` and press *Try it for one minute* on the first page. Write a line on the paper and seal it. While it waits, press *Try to open it now*: you should see a refusal that names the second whose key does not exist yet. When the minute is over the envelope opens by itself and the line is back. *See it on Stellar* shows the transaction. The first seal takes about ten seconds longer, because it also makes a test wallet.
+
+**2. See that it is not a promise (1 min).** Scroll to *The key doesn't exist yet.* The table is live: a new signature every three seconds from [drand](https://api.drand.sh/52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971/public/latest). Below the line are the rounds that our example letters wait for. Ask the clock for one of those yourself and it answers `425 Too Early`.
+
+**3. Open a letter without us (1 min).** The site is not needed to read a letter:
+
+```bash
+npm run recover -- 14/qkFT-QzbnrKU_DrC9XhVig --archive
+```
+
+You should see a letter about pancakes, read from the files that Stellar's validators publish. Leave out `--archive` to go through Horizon. (`npm start` has installed what the script needs.)
+
+**4. Watch everything that must fail, fail (2 min, runs by itself).** `npm run smoke` lives through a letter with real transactions: sealed with a photo and money, topped up by someone else, refused early, refused with a wrong link, opened on time, paid out once, refused the second time, and read again with the clock switched off. It needs no keys and ends with `All 16 steps passed.`
+
+**5. Read the part that has to be right.** [`contracts/letters/src/contract.rs`](contracts/letters/src/contract.rs) is the contract, [`clock.rs`](contracts/letters/src/clock.rs) checks the BLS signature, [`web/src/lib/sealing.ts`](web/src/lib/sealing.ts) is all of the encryption. [docs/spec.md](docs/spec.md) says why each piece is the way it is.
+
+## Honest limits
+
+- Test network, play money, no outside audit. The test network is wiped two to four times a year.
+- A lost link is a lost letter. There is nothing we could do about it, by design.
+- The clock is trusted in one way: more than half of its machines together could sign early, and if all of it stopped, letters that still wait would stay shut.
+- The example letters are written by us.

@@ -1,0 +1,18 @@
+# Build output
+target/
+test_snapshots/
+letter-*.webp
+letter-*.jpeg
+letter-*.webm
+letter-*.mp4
+
+# JavaScript
+node_modules/
+dist/
+
+# Local settings and secrets
+.env
+.env.*
+!.env.example
+.stellar/
+.soroban/

@@ -1,0 +1,278 @@
+<script lang="ts">
+  import { onDestroy } from 'svelte';
+  import { usd, when } from '../lib/format.ts';
+  import { sealLetter } from '../lib/letters.ts';
+  import { LONGEST_VOICE, mediaUrl, preparePhoto, recordVoice } from '../lib/media.ts';
+  import { MOMENTS, REASONS, forField, momentOf, type Choice } from '../lib/presets.ts';
+  import { go } from '../lib/router.svelte.ts';
+  import { MAX_SEALED, type Picture } from '../lib/sealing.ts';
+  import { board, complain, loadBoard, refreshMe, say } from '../lib/state.svelte.ts';
+  import Front from '../parts/Front.svelte';
+  import Voice from '../parts/Voice.svelte';
+  import Whole from '../parts/Whole.svelte';
+
+  let { reason: key }: { reason: string } = $props();
+  const reason = REASONS.find((one) => one.key === key);
+  const opened = Date.now();
+
+  /** A reload should not cost anyone their letter. It stays in this tab only, and goes away once it is sealed. */
+  const DRAFT = 'winslow.draft';
+  const kept = (() => {
+    try {
+      return JSON.parse(sessionStorage.getItem(DRAFT) ?? '{}') as { to?: string; from?: string; text?: string };
+    } catch {
+      return {};
+    }
+  })();
+
+  let to = $state(kept.to || reason?.to || '');
+  let from = $state(kept.from ?? '');
+  let text = $state(kept.text ?? '');
+  $effect(() => {
+    const draft = JSON.stringify({ to, from, text });
+    try {
+      sessionStorage.setItem(DRAFT, draft);
+    } catch {
+      // Without storage a reload loses the draft, and nothing else.
+    }
+  });
+
+  let choice = $state<Choice>(reason ? (reason.choice ?? 'own') : 'year');
+  let own = $state(forField(reason ? momentOf(reason, opened) : MOMENTS[2]!.at(opened)));
+  const opensAt = $derived(choice === 'own' ? new Date(own).getTime() : MOMENTS.find((moment) => moment.choice === choice)!.at(opened));
+
+  let everyone = $state(Boolean(reason?.title));
+  let title = $state(reason?.title ?? '');
+
+  let photo = $state<File>();
+  const photoUrl = $derived(photo ? URL.createObjectURL(photo) : '');
+  let voice = $state<Picture>();
+  const voiceUrl = $derived(mediaUrl(voice));
+  let recorder = $state<{ stop: () => Promise<Picture> }>();
+  let recorded = $state(0);
+  let ticking: ReturnType<typeof setInterval>;
+  let gift = $state<number | null>(reason?.gift ?? null);
+  let money = $state(Boolean(reason?.gift));
+  onDestroy(() => {
+    clearInterval(ticking);
+    void recorder?.stop();
+  });
+
+  async function record() {
+    if (recorder) {
+      const running = recorder;
+      recorder = undefined;
+      clearInterval(ticking);
+      voice = await running.stop();
+      return;
+    }
+    try {
+      recorder = await recordVoice(() => void (recorder && record()));
+      recorded = 0;
+      ticking = setInterval(() => (recorded += 1), 1000);
+    } catch (error) {
+      complain(error);
+    }
+  }
+
+  const STEPS = [
+    ['wallet', 'Getting your test wallet ready'],
+    ['locks', 'Locking it in your browser'],
+    ['ledger', 'Writing it to the ledger'],
+    ['money', 'Putting the money in'],
+  ] as const;
+  let step = $state<(typeof STEPS)[number][0]>();
+  const at = $derived(STEPS.findIndex(([name]) => name === step));
+
+  const cents = $derived(everyone || !money ? 0 : Math.round((gift ?? 0) * 100));
+  const missing = $derived.by(() => {
+    if (recorder) return 'Stop the recording first.';
+    if (!text.trim() && !photo && !voice) return 'Write something, or add a photo or your voice.';
+    if (!Number.isFinite(opensAt)) return 'Pick a day and a time.';
+    if (choice === 'own' && opensAt <= Date.now()) return 'Pick a moment in the future.';
+    if (everyone && !title.trim()) return 'Give it a title that everyone can see.';
+    if (cents < 0 || cents > 50_000) return 'You can put in up to $500 of play money.';
+    return '';
+  });
+  let asked = $state(false);
+
+  async function seal() {
+    asked = true;
+    if (missing || step) return;
+    step = 'wallet';
+    try {
+      const used = new TextEncoder().encode(text).length + (voice?.bytes.length ?? 0);
+      const small = photo ? await preparePhoto(photo, Math.min(96_000, MAX_SEALED - 3_000 - used)) : undefined;
+      const made = await sealLetter(
+        {
+          content: { text: text.trim(), photo: small, voice },
+          outside: { to: to.trim(), from: from.trim() },
+          opensAt: choice === 'minute' ? () => Date.now() + 60_000 : opensAt,
+          gift: cents,
+          title: everyone ? title.trim() : undefined,
+        },
+        (now) => (step = now),
+      );
+      text = to = from = '';
+      sessionStorage.removeItem(DRAFT);
+      void loadBoard();
+      void refreshMe();
+      say('Sealed. Nobody can open it now, and that includes you.', { hash: made.hash });
+      go(`l/${made.id}/${made.link}`);
+    } catch (error) {
+      complain(error);
+    }
+    step = undefined;
+  }
+
+  const address = $derived(everyone && title.trim() ? title.trim() : to.trim() || 'Your letter');
+  const shownDay = $derived(choice === 'minute' ? opened + 60_000 : opensAt);
+</script>
+
+<main class="wrap page">
+  <h1 class="sr">Write a letter</h1>
+  <form class={['desk', { busy: step }]} onsubmit={(e) => { e.preventDefault(); void seal(); }} inert={step !== undefined}>
+    <div class="paper">
+      <div class="who">
+        <label><span>To</span><input type="text" bind:value={to} maxlength="60" placeholder="Emma" autocomplete="off" /></label>
+        <label><span>From</span><input type="text" bind:value={from} maxlength="60" placeholder="Dad" autocomplete="off" /></label>
+      </div>
+      <textarea bind:value={text} maxlength="12000" placeholder="Write to someone who will read this on another day." aria-label="The letter"></textarea>
+
+      {#if photo || voice || recorder || (money && !everyone)}
+        <div class="added">
+          {#if photo}
+            <div class="photo"><img src={photoUrl} alt="Added to the letter" /><button type="button" class="link small" onclick={() => (photo = undefined)}>Take the photo out</button></div>
+          {/if}
+          {#if recorder}
+            <p class="num">Recording, {recorded} of {LONGEST_VOICE} seconds</p>
+          {:else if voice}
+            <div class="line"><Voice src={voiceUrl} /><button type="button" class="link small" onclick={() => (voice = undefined)}>Take it out</button></div>
+          {/if}
+          {#if money && !everyone}
+            <div class="line gift">
+              <label><span class="dollar">$</span><input type="number" bind:value={gift} min="0" max="500" step="0.01" inputmode="decimal" placeholder="50" aria-label="Money in the letter, in dollars" /></label>
+              <span class="muted small">Play money. Whoever opens the letter can take it, and only then.</span>
+              <button type="button" class="link small" onclick={() => { money = false; gift = null; }}>Take it out</button>
+            </div>
+          {/if}
+        </div>
+      {/if}
+
+      <div class="tools">
+        <label class="btn quiet slim">{photo ? 'Change the photo' : 'Add a photo'}<input class="sr" type="file" accept="image/*" onchange={(e) => { photo = e.currentTarget.files?.[0] ?? photo; e.currentTarget.value = ''; }} /></label>
+        <button type="button" class={['btn slim', { quiet: !recorder }]} onclick={record}>{recorder ? 'Stop' : voice ? 'Record again' : 'Record your voice'}</button>
+        {#if !money && !everyone}<button type="button" class="btn quiet slim" onclick={() => { money = true; gift ??= 50; }}>Put money in</button>{/if}
+      </div>
+    </div>
+
+    <aside>
+      <div class="face"><Front id={board.count} ratio={1.7} title={address} from={from.trim()} opensAt={shownDay} /></div>
+
+      <fieldset>
+        <legend>When does it open?</legend>
+        <div class="chips">
+          {#each MOMENTS as moment (moment.choice)}
+            <button type="button" aria-pressed={choice === moment.choice} onclick={() => { choice = moment.choice; own = forField(moment.at(opened)); }}>{moment.label}</button>
+          {/each}
+          <button type="button" aria-pressed={choice === 'own'} onclick={() => (choice = 'own')}>Pick a day</button>
+        </div>
+        {#if choice === 'own'}<label class="field own"><span class="sr">Day and time</span><input type="datetime-local" bind:value={own} max="2126-01-01T00:00" /></label>{/if}
+        <p class="muted small">{choice === 'minute' ? 'One minute after you seal it. Good for trying it out.' : Number.isFinite(opensAt) ? when(opensAt) : ''}</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Who can read it then?</legend>
+        <div class="chips">
+          <button type="button" aria-pressed={!everyone} onclick={() => (everyone = false)}>Whoever has the link</button>
+          <button type="button" aria-pressed={everyone} onclick={() => (everyone = true)}>Everyone</button>
+        </div>
+        {#if everyone}<label class="field own"><span>Title, visible from today</span><input type="text" bind:value={title} maxlength="70" placeholder="I called it" autocomplete="off" /></label>{/if}
+      </fieldset>
+
+      <button class="btn seal">{cents ? `Seal it with ${usd(cents)} inside` : 'Seal it'}</button>
+      <p class={['small', asked && missing ? 'no' : 'muted']}>{asked && missing ? missing : 'Once it is sealed you cannot read it, change it or take it back.'}</p>
+    </aside>
+  </form>
+
+  {#if step}
+    <div class="sealing" role="status">
+      <Whole id={board.count} title={address} from={from.trim()} opensAt={shownDay} turned={at < 2} shut={at > 0}>
+        {#snippet sheet()}<span class="sheet-text">{text.slice(0, 260)}</span>{/snippet}
+      </Whole>
+      <ol>
+        {#each STEPS as [name, label], i (name)}
+          {#if name !== 'money' || cents}<li class={{ now: i === at, past: i < at }}>{label}</li>{/if}
+        {/each}
+      </ol>
+    </div>
+  {/if}
+</main>
+
+<style>
+  main { position: relative; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .desk { display: grid; grid-template-columns: 7fr 5fr; gap: clamp(36px, 5vw, 96px); align-items: start; transition: opacity 0.5s, transform 0.8s var(--ease); }
+  .busy { opacity: 0; transform: scale(0.96); }
+
+  .paper { display: flex; flex-direction: column; min-height: min(760px, calc(100svh - 170px)); background: linear-gradient(#fffdf7, #faf4e8); border-radius: 6px; padding: clamp(22px, 3vw, 54px); box-shadow: 0 1px 2px rgb(40 24 10 / 0.12), 0 30px 44px -28px rgb(40 24 10 / 0.4); }
+  .who { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .who label { display: flex; align-items: baseline; gap: 14px; border-bottom: 1px solid var(--line-strong); }
+  .who label:focus-within { border-color: var(--ink); }
+  .who span { color: var(--muted); }
+  .who input { flex: 1; min-width: 0; padding: 10px 0 12px; border: 0; background: none; outline: none; font: 400 24px/1.2 var(--hand); }
+  textarea { flex: 1; min-height: 240px; margin-top: 30px; padding: 0; border: 0; background: none; outline: none; resize: none; font: 400 clamp(21px, 1.7vw, 28px)/1.45 var(--hand); field-sizing: content; }
+  ::placeholder { color: var(--muted); opacity: 0.75; font-weight: 400; }
+
+  .added { display: grid; gap: 20px; margin-top: 24px; padding-top: 22px; border-top: 1px solid var(--line); }
+  .photo { display: flex; align-items: end; gap: 20px; }
+  .photo img { max-width: min(260px, 60%); max-height: 220px; border-radius: 16px; }
+  .line { display: flex; align-items: center; gap: 12px 20px; }
+  .line .link, .photo .link { white-space: nowrap; margin-left: auto; }
+  .photo .link { margin-left: 0; }
+  .gift label { display: flex; align-items: baseline; border-bottom: 1px solid var(--line-strong); font-size: 34px; font-weight: 500; letter-spacing: -0.03em; }
+  .gift label:focus-within { border-color: var(--ink); }
+  .gift input { width: 3.4ch; border: 0; background: none; outline: none; appearance: textfield; }
+  .gift input::-webkit-inner-spin-button { display: none; }
+  .tools { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+  .tools label:focus-within { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+  aside { position: sticky; top: 28px; }
+  .face { --w: clamp(280px, 30vw, 440px); width: max-content; margin-bottom: 40px; border-radius: 10px; box-shadow: 0 24px 38px -20px rgb(40 24 10 / 0.42); transform: rotate(-1.6deg); }
+  fieldset { border: 0; padding: 0; margin-top: 26px; min-width: 0; }
+  legend { padding: 0; margin-bottom: 12px; font-weight: 500; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips button { height: 44px; padding: 0 18px; border-radius: 22px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 16px; transition: background 0.2s, color 0.2s; }
+  .chips button:hover { box-shadow: inset 0 0 0 1px var(--ink); }
+  .chips [aria-pressed='true'] { background: var(--ink); color: var(--lift); box-shadow: none; }
+  fieldset p { margin-top: 12px; }
+  .own { margin-top: 12px; max-width: 360px; }
+  .seal { width: 100%; max-width: 360px; margin: 34px 0 14px; }
+  .no { color: var(--stop); font-weight: 500; }
+
+  .sealing { --w: min(38vw, 560px); position: absolute; inset: 0; display: flex; justify-content: center; align-items: flex-start; gap: clamp(36px, 6vw, 110px); padding-top: calc(var(--w) * 0.62); }
+  .sheet-text { display: block; font: 400 calc(var(--w) * 0.042)/1.4 var(--hand); color: #2a211b; white-space: pre-wrap; }
+  ol { list-style: none; padding: 0; margin-top: clamp(0px, 4vw, 70px); }
+  li { font-size: clamp(22px, 2.2vw, 34px); font-weight: 500; line-height: 1.6; letter-spacing: -0.028em; color: color-mix(in srgb, var(--ink) 26%, var(--ground)); transition: color 0.4s; }
+  .now { color: var(--ink); }
+  .now::after { content: ''; display: inline-block; width: 0.38em; height: 0.38em; margin-left: 0.4em; border-radius: 50%; background: var(--ink); animation: blink 1.1s ease-in-out infinite alternate; }
+  @keyframes blink { to { opacity: 0.15; } }
+  .past { color: var(--muted); }
+
+  @media (max-width: 1000px) {
+    .desk { grid-template-columns: 1fr; }
+    .paper { min-height: 460px; }
+    aside { position: static; }
+    .face { display: none; }
+    fieldset:first-of-type { margin-top: 0; }
+  }
+  @media (max-width: 640px) {
+    main { padding-inline: 12px; }
+    aside { padding-inline: 8px; }
+    .who { grid-template-columns: 1fr; gap: 6px; }
+    .line { flex-wrap: wrap; }
+    .seal, .own { max-width: none; }
+    .sealing { --w: 78vw; flex-direction: column; align-items: center; justify-content: flex-start; }
+    ol { align-self: center; margin-top: 0; }
+  }
+</style>

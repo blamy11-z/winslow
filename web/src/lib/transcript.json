@@ -1,0 +1,10 @@
+[
+  "$ node scripts/recover.mjs 14/qkFT-QzbnrKU_DrC9XhVig --archive",
+  "letter      14, sealed Tue, 22 Dec 2026 16:37:42 GMT",
+  "archive     ledger 6,386,761, 1,374 bytes",
+  "fingerprint f7b3681918cae36c… matches",
+  "clock       round 35,051,385 is signed 8b89d294a00980fd…",
+  "",
+  "  Pancakes.",
+  "  If it's anything else, I do the dishes until Friday."
+]

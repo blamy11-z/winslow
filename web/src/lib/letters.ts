@@ -1,0 +1,292 @@
+// Everything the pages can do with letters on the Stellar test network.
+
+import { Address, Keypair, TransactionBuilder, nativeToScVal, scValToNative, xdr } from '@stellar/stellar-sdk/base';
+import { roundAt, signatureOf, timeOf } from './clock.ts';
+import { rule, trouble } from './errors.ts';
+import { toCents, toUnits } from './money.ts';
+import { NETWORK, ask, entries, fund, instanceOf, online, send, stored, storedUnder, type Call, type Sent } from './network.ts';
+import { claimSeed, linkBytes, linkText, newLink, open, readOutside, seal, MAX_SEALED, type Content, type Outside } from './sealing.ts';
+import { keepLetter, openWallet, wallet } from './wallet.ts';
+
+export interface Letter {
+  id: number;
+  from: string;
+  /** The ledger whose history holds the sealed text. */
+  ledger: number;
+  sealedAt: number;
+  opensAt: number;
+  round: number;
+  /** SHA-256 of the sealed text, as hexadecimal digits. */
+  hash: string;
+  /** For a letter everyone can read: its title, and the link that is otherwise secret. */
+  everyone: { title: string; link: string } | null;
+  /** Money inside, in cents. */
+  amount: number;
+  gifts: number;
+  taken: boolean;
+}
+
+export interface Draft {
+  content: Content;
+  outside: Outside;
+  /** When it opens, or a function that says so once everything else is ready, for letters that open very soon. */
+  opensAt: number | (() => number);
+  /** Money to put in right away, in cents. */
+  gift: number;
+  /** The title of a letter that everyone can read on its day. */
+  title?: string | undefined;
+}
+
+const WELCOME_DOLLARS = 500;
+
+const u32 = (value: number) => nativeToScVal(value, { type: 'u32' });
+const u64 = (value: number) => nativeToScVal(BigInt(value), { type: 'u64' });
+const i128 = (value: bigint) => nativeToScVal(value, { type: 'i128' });
+const text = (value: string) => nativeToScVal(value, { type: 'string' });
+const symbol = (value: string) => nativeToScVal(value, { type: 'symbol' });
+const bytes = (value: Uint8Array) => nativeToScVal(value, { type: 'bytes' });
+const list = (values: xdr.ScVal[]) => xdr.ScVal.scvVec(values);
+const who = (value: string) => new Address(value).toScVal();
+
+/** A contract struct is a map whose names are in alphabetical order. */
+const struct = (fields: Record<string, xdr.ScVal>) =>
+  xdr.ScVal.scvMap(Object.keys(fields).sort().map((name) => new xdr.ScMapEntry({ key: symbol(name), val: fields[name]! })));
+
+const letters = (method: string, ...args: xdr.ScVal[]): Call => ({ contract: NETWORK.letters, method, args });
+const dollars = (method: string, ...args: xdr.ScVal[]): Call => ({ contract: NETWORK.testDollar, method, args });
+
+const hex = (value: Uint8Array) => Array.from(value, (byte) => byte.toString(16).padStart(2, '0')).join('');
+const digest = async (value: Uint8Array) => new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(value)));
+
+// ---- reading
+
+interface Stored {
+  from: string;
+  ledger: number;
+  sealed_at: bigint;
+  hash: Uint8Array;
+  sealing: { round: bigint; claim_key: Uint8Array; readers: ['Link'] | ['Everyone', { title: string; secret: Uint8Array }] };
+  amount: bigint;
+  gifts: number;
+  taken: boolean;
+}
+
+function toLetter(id: number, kept: Stored): Letter {
+  const { round, readers } = kept.sealing;
+  return {
+    id,
+    from: kept.from,
+    ledger: kept.ledger,
+    sealedAt: Number(kept.sealed_at) * 1000,
+    opensAt: timeOf(Number(round)),
+    round: Number(round),
+    hash: hex(kept.hash),
+    everyone: readers[0] === 'Everyone' ? { title: readers[1].title, link: linkText(readers[1].secret) } : null,
+    amount: toCents(kept.amount),
+    gifts: kept.gifts,
+    taken: kept.taken,
+  };
+}
+
+const letterKey = (id: number) => storedUnder(NETWORK.letters, list([symbol('Letter'), u32(id)]));
+const signatureKey = (round: number) => storedUnder(NETWORK.letters, list([symbol('Signature'), u64(round)]));
+
+export async function readLetters(ids: number[]): Promise<Letter[]> {
+  if (!ids.length) return [];
+  const { found } = await entries(ids.map(letterKey));
+  return ids.flatMap((id, index) => {
+    const kept = stored(found[index]) as Stored | null;
+    return kept ? [toLetter(id, kept)] : [];
+  });
+}
+
+export async function readLetter(id: number): Promise<Letter> {
+  if (!Number.isInteger(id) || id < 0) throw rule(1);
+  const [letter] = await readLetters([id]);
+  if (letter) return letter;
+  // An entry whose rent ran out is archived, and the plain read above does not see it. A rehearsed call brings it back.
+  return toLetter(id, (await ask(letters('letter', u32(id)))) as Stored);
+}
+
+export async function countLetters(): Promise<number> {
+  const [contract] = (await entries([instanceOf(NETWORK.letters)])).found;
+  // The test network is wiped a few times a year, and the contract with it.
+  if (contract?.type !== 'contractData' || contract.contractData.val.type !== 'scvContractInstance') throw trouble('Missing');
+  const count = contract.contractData.val.instance.storage?.find((entry) => entry.val.type === 'scvU32')?.val;
+  return count?.type === 'scvU32' ? count.u32 : 0;
+}
+
+/** Letters that everyone can read, or will be able to, newest first. */
+export async function publicLetters(): Promise<{ letters: Letter[]; count: number }> {
+  const count = await countLetters();
+  const all = await readLetters(Array.from({ length: count }, (_, id) => id));
+  return { letters: all.filter((letter) => letter.everyone).reverse(), count };
+}
+
+const found = new Map<string, Uint8Array>();
+
+/** The sealed text, looked up in the history of the ledger it was sent in and checked against its fingerprint. */
+export async function sealedText(letter: Letter): Promise<Uint8Array> {
+  const known = found.get(letter.hash);
+  if (known) return known;
+  let page: string | null = `${NETWORK.history}/ledgers/${letter.ledger}/transactions?limit=200&order=asc`;
+  while (page) {
+    const address: string = page;
+    const answer: { _embedded: { records: { envelope_xdr: string }[] }; _links: { next: { href: string } } } = await online(async () => {
+      const response = await fetch(address);
+      if (response.status === 404) throw trouble('NotFound');
+      if (!response.ok) throw new Error(String(response.status));
+      return response.json();
+    });
+    const { records } = answer._embedded;
+    for (const { envelope_xdr } of records) {
+      for (const candidate of sealedIn(envelope_xdr)) {
+        if (hex(await digest(candidate)) !== letter.hash) continue;
+        found.set(letter.hash, candidate);
+        return candidate;
+      }
+    }
+    page = records.length === 200 ? answer._links.next.href : null;
+  }
+  throw trouble('NotFound');
+}
+
+/** What a transaction handed to our `seal`, if anything. */
+export function sealedIn(envelope: string): Uint8Array[] {
+  const parsed = TransactionBuilder.fromXDR(envelope, NETWORK.passphrase);
+  const { operations } = 'innerTransaction' in parsed ? parsed.innerTransaction : parsed;
+  return operations.flatMap((operation) => {
+    if (operation.type !== 'invokeHostFunction' || operation.func.type !== 'hostFunctionTypeInvokeContract') return [];
+    const last = operation.func.invokeContract.args.at(-1);
+    return last?.type === 'scvBytes' ? [new Uint8Array(scValToNative(last) as Uint8Array)] : [];
+  });
+}
+
+export const outsideOf = async (letter: Letter, link: string): Promise<Outside> => readOutside(await sealedText(letter), linkBytes(link));
+
+/** Opens a letter whose day has come. The signature comes from the contract if someone brought it there, or from the clock. */
+export async function openLetter(letter: Letter, link: string): Promise<Content> {
+  if (Date.now() < letter.opensAt) throw trouble('TooEarly');
+  const [sealed, signature] = await Promise.all([sealedText(letter), signatureFor(letter.round)]);
+  return open(sealed, linkBytes(link), signature);
+}
+
+async function keptSignature(round: number): Promise<Uint8Array | null> {
+  return stored((await entries([signatureKey(round)])).found[0]) as Uint8Array | null;
+}
+
+/** From the clock, or from the contract if the clock does not answer and someone has left it there. */
+export async function signatureFor(round: number): Promise<string> {
+  try {
+    return await signatureOf(round);
+  } catch (error) {
+    const kept = await keptSignature(round).catch(() => null);
+    if (!kept) throw error;
+    const { compress } = await import('./curve.ts');
+    return compress(kept);
+  }
+}
+
+// ---- acting
+
+const running = new Set<string>();
+
+/** One step at a time, so that a second tap cannot seal a second letter. */
+async function alone<T>(step: () => Promise<T>): Promise<T> {
+  if (running.size) throw trouble('Busy');
+  running.add('step');
+  try {
+    return await step();
+  } finally {
+    running.clear();
+  }
+}
+
+let ready: string | null = null;
+
+/** Makes or reopens the wallet of this browser, with test money in it. */
+async function setUp(): Promise<Keypair> {
+  const me = openWallet();
+  if (ready === me.publicKey()) return me;
+  await fund(me.publicKey());
+  if ((await balanceOf(me.publicKey())) === 0) await send(me, dollars('mint_test', who(me.publicKey()), i128(toUnits(WELCOME_DOLLARS * 100))));
+  ready = me.publicKey();
+  return me;
+}
+
+const balanceOf = async (address: string) => toCents((await ask(dollars('balance', who(address)))) as bigint);
+
+export const myAddress = (): string | null => wallet()?.publicKey() ?? null;
+export async function myBalance(): Promise<number> {
+  const me = myAddress();
+  return me ? balanceOf(me) : 0;
+}
+
+export interface Sealed {
+  id: number;
+  link: string;
+  hash: string;
+}
+
+/** Seals a letter and puts the money in. `step` hears what is going on. */
+export function sealLetter(draft: Draft, step: (now: 'wallet' | 'locks' | 'ledger' | 'money') => void = () => {}): Promise<Sealed> {
+  return alone(async () => {
+    if (typeof draft.opensAt === 'number' && draft.opensAt <= Date.now()) throw rule(10);
+    step('wallet');
+    const me = await setUp();
+    step('locks');
+    const link = newLink();
+    const round = roundAt(typeof draft.opensAt === 'number' ? draft.opensAt : draft.opensAt());
+    const sealed = await seal(draft.content, draft.outside, link, round);
+    if (sealed.length > MAX_SEALED) throw rule(11);
+    const claim = Keypair.fromRawEd25519Seed(Buffer_(await claimSeed(link)));
+    step('ledger');
+    const readers = draft.title ? list([symbol('Everyone'), struct({ title: text(draft.title), secret: bytes(link) })]) : list([symbol('Link')]);
+    const sealing = struct({ round: u64(round), claim_key: bytes(claim.rawPublicKey()), readers });
+    const { hash, value } = await send(me, letters('seal', who(me.publicKey()), sealing, bytes(sealed)));
+    const id = value as number;
+    keepLetter({ id, link: linkText(link), ...draft.outside, mine: true });
+    if (draft.gift > 0) {
+      step('money');
+      await send(me, letters('give', u32(id), who(me.publicKey()), i128(toUnits(draft.gift))));
+    }
+    return { id, link: linkText(link), hash };
+  });
+}
+
+export const giveMoney = (id: number, cents: number): Promise<Sent> =>
+  alone(async () => {
+    const me = await setUp();
+    return send(me, letters('give', u32(id), who(me.publicKey()), i128(toUnits(cents))));
+  });
+
+/** Moves the money of an opened letter into the wallet of this browser. */
+export const takeMoney = (id: number, link: string): Promise<Sent> =>
+  alone(async () => {
+    const claim = Keypair.fromRawEd25519Seed(Buffer_(await claimSeed(linkBytes(link))));
+    const me = await setUp();
+    const number = new Uint8Array(4);
+    new DataView(number.buffer).setUint32(0, id);
+    const message = [new TextEncoder().encode('winslow take'), who(NETWORK.letters).toXdr(), number, who(me.publicKey()).toXdr()];
+    const whole = Uint8Array.from(message.flatMap((piece) => [...piece]));
+    return send(me, letters('take', u32(id), who(me.publicKey()), bytes(claim.sign(Buffer_(whole)))));
+  });
+
+/** Sends money that nobody took for a year back to the writer. */
+export const giveBack = (id: number): Promise<Sent> => alone(async () => send(await setUp(), letters('give_back', u32(id))));
+
+/** Leaves the clock's signature in the contract, so the letter can be read without the clock from now on. */
+export const keepSignature = (round: number): Promise<Sent | null> =>
+  alone(async () => {
+    if (await keptSignature(round)) return null;
+    const signature = await signatureOf(round);
+    const { expand } = await import('./curve.ts');
+    return send(await setUp(), letters('strike', u64(round), bytes(expand(signature))));
+  });
+
+export const isKept = async (round: number): Promise<boolean> => Boolean(await keptSignature(round));
+
+export const explorer = (hash: string): string => `${NETWORK.explorer}/tx/${hash}`;
+
+/** The SDK wants Node's Buffer where the rest of the web uses Uint8Array. */
+const Buffer_ = (value: Uint8Array) => value as never;

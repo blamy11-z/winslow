@@ -1,0 +1,28 @@
+{
+  "network": "testnet",
+  "passphrase": "Test SDF Network ; September 2015",
+  "rpc": "https://soroban-testnet.stellar.org",
+  "deployedAt": "2026-12-22",
+  "contracts": {
+    "letters": {
+      "address": "CB3AJ667GDBXAMMBMSNVUPCASH6WN5H5VFN5VOFV72FKHK3UNZ74BWRG",
+      "wasmHash": "0afd390df371a2658e981d07c7cf143227522c3f4fb1c5e1613df6e0570ef45c",
+      "uploadTx": "1e49b371dbc1095a7c4be0c311837136d4d1bcd5a2b343227f7dc8b05a8eca0b",
+      "createTx": "a0050f297901c7a57c9c13e0c7c3fff56a497e59471b394d7319d68a4848dbad"
+    },
+    "lettersForTests": {
+      "address": "CBA6DI5I72RAXKOBX2DLTOLZQBYQZQY7HMES7SIIGFI3WA4SR62JAHWE",
+      "createTx": "2e0fd60d301d255fa1ecc7156d3fe1a5021dba2519820d640d91940e78d1bffd"
+    },
+    "testDollar": {
+      "address": "CBPPP23ZJL627WWUOWSWBCACVQA6BCJ5XPFHY2LKA2DOX4BVWPCECDMN",
+      "wasmHash": "3a09ac45d37f0fc02f8090bb5f0ca562abd28c694e8065177363233533a8871f",
+      "uploadTx": "1d64d0f66ba4c98733a69c722b55a6cf8039f6878e2eb9708fafc033c04e31dd",
+      "createTx": "bb625e0061c9ccfec2e825680323b578b1b7827d9dc8172976f3f659394d1dec"
+    }
+  },
+  "clock": {
+    "name": "drand quicknet",
+    "chain": "52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971"
+  }
+}
