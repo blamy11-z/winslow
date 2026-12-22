@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { shortDay, usd, when } from '../lib/format.ts';
+  import { dropDraft, saveDraft, savedDraft } from '../lib/draft.ts';
   import { sealLetter } from '../lib/letters.ts';
   import { LONGEST_VOICE, mediaUrl, preparePhoto, recordVoice } from '../lib/media.ts';
   import { MOMENTS, REASONS, forField, momentOf, type Choice } from '../lib/presets.ts';
@@ -14,27 +15,14 @@
   const reason = REASONS.find((one) => one.key === key);
   const opened = Date.now();
 
-  /** A reload should not cost anyone their letter. It stays in this tab only, and goes away once it is sealed. */
-  const DRAFT = 'winslow.draft';
-  const kept = (() => {
-    try {
-      return JSON.parse(sessionStorage.getItem(DRAFT) ?? '{}') as { to?: string; from?: string; text?: string };
-    } catch {
-      return {};
-    }
-  })();
+  const kept = savedDraft();
+  /** What another reason on the home page filled in was not written by the person, so it does not stay. */
+  const typed = REASONS.some((one) => one.to && one.to === kept.to) ? '' : kept.to;
 
-  let to = $state(kept.to || reason?.to || '');
+  let to = $state(typed || reason?.to || '');
   let from = $state(kept.from ?? '');
   let text = $state(kept.text ?? '');
-  $effect(() => {
-    const draft = JSON.stringify({ to, from, text });
-    try {
-      sessionStorage.setItem(DRAFT, draft);
-    } catch {
-      // Without storage a reload loses the draft, and nothing else.
-    }
-  });
+  $effect(() => saveDraft({ to, from, text }));
 
   let choice = $state<Choice>(reason ? (reason.choice ?? 'own') : 'year');
   let own = $state(forField(reason ? momentOf(reason, opened) : MOMENTS[2]!.at(opened)));
@@ -52,7 +40,9 @@
   let ticking: ReturnType<typeof setInterval>;
   let gift = $state<number | null>(reason?.gift ?? null);
   let money = $state(Boolean(reason?.gift));
+  let here = true;
   onDestroy(() => {
+    here = false;
     clearInterval(ticking);
     void recorder?.stop();
   });
@@ -90,14 +80,17 @@
     if (!Number.isFinite(opensAt)) return 'Pick a day and a time.';
     if (choice === 'own' && opensAt <= Date.now()) return 'Pick a moment in the future.';
     if (everyone && !title.trim()) return 'Give it a title that everyone can see.';
+    if (everyone && new TextEncoder().encode(title.trim()).length > 80) return 'Give it a shorter title.';
     if (cents < 0 || cents > 50_000) return 'You can put in up to $500 of play money.';
     return '';
   });
   let asked = $state(false);
+  let hint = $state<HTMLElement>();
 
   async function seal() {
     asked = true;
-    if (missing || step) return;
+    if (step) return;
+    if (missing) return hint?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     step = 'wallet';
     try {
       const used = new TextEncoder().encode(text).length + (voice?.bytes.length ?? 0);
@@ -113,11 +106,12 @@
         (now) => (step = now),
       );
       text = to = from = '';
-      sessionStorage.removeItem(DRAFT);
+      dropDraft();
       void loadBoard();
       void refreshMe();
-      say('Sealed. Nobody can open it now, and that includes you.', { hash: made.hash });
-      go(`l/${made.id}/${made.link}`);
+      if (made.unpaid) say(`The letter is sealed, but the money did not go in. ${made.unpaid.message}`, { bad: true });
+      else say('Sealed. Nobody can open it now, and that includes you.', { hash: made.hash });
+      if (here) go(`l/${made.id}/${made.link}`);
     } catch (error) {
       complain(error);
     }
@@ -192,8 +186,9 @@
         {#if everyone}<label class="field own"><span>Title, visible from today</span><input type="text" bind:value={title} maxlength="70" placeholder="I called it" autocomplete="off" /></label>{/if}
       </fieldset>
 
+      <p class="hint" role="status" bind:this={hint}>{asked ? missing : ''}</p>
       <button class="btn seal">{cents ? `Seal it with ${usd(cents)} inside` : 'Seal it'}</button>
-      <p class={['small', asked && missing ? 'no' : 'muted']}>{asked && missing ? missing : 'Once it is sealed you cannot read it, change it or take it back.'}</p>
+      <p class="small muted">Once it is sealed you cannot read it, change it or take it back.</p>
     </aside>
   </form>
 
@@ -214,11 +209,11 @@
 <style>
   main { position: relative; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .desk { display: grid; grid-template-columns: 7fr 5fr; gap: clamp(36px, 5vw, 96px); align-items: start; transition: opacity 0.5s, transform 0.8s var(--ease); }
+  .desk { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(36px, 5vw, 96px); align-items: start; transition: opacity 0.5s, transform 0.8s var(--ease); }
   .busy { opacity: 0; transform: scale(0.96); }
 
   .paper { display: flex; flex-direction: column; min-height: min(760px, calc(100svh - 170px)); background: linear-gradient(#fffdf7, #faf4e8); border-radius: 6px; padding: clamp(22px, 3vw, 54px); box-shadow: 0 1px 2px rgb(40 24 10 / 0.12), 0 30px 44px -28px rgb(40 24 10 / 0.4); }
-  .who { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .who { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
   .who label { display: flex; align-items: baseline; gap: 14px; border-bottom: 1px solid var(--line-strong); }
   .who label:focus-within { border-color: var(--ink); }
   .who span { color: var(--muted); }
@@ -240,9 +235,9 @@
   .tools label:focus-within { outline: 2px solid var(--ink); outline-offset: 3px; }
 
   aside { position: sticky; top: 28px; }
-  .face { --w: clamp(160px, 14vw, 226px); display: flex; align-items: flex-end; gap: 36px; margin-bottom: 40px; }
-  .face p { max-width: 17ch; padding-bottom: 10px; }
-  .cover { transform: rotate(-4deg); margin: 6px 0 0 10px; }
+  .face { --w: clamp(270px, 29vw, 430px); margin-bottom: 40px; }
+  .face p { margin-top: 22px; }
+  .cover { width: max-content; transform: rotate(-1.6deg); }
   fieldset { border: 0; padding: 0; margin-top: 26px; min-width: 0; }
   legend { padding: 0; margin-bottom: 12px; font-weight: 500; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -251,11 +246,12 @@
   .chips [aria-pressed='true'] { background: var(--ink); color: var(--lift); box-shadow: none; }
   fieldset p { margin-top: 12px; }
   .own { margin-top: 12px; max-width: 360px; }
-  .seal { width: 100%; max-width: 360px; margin: 34px 0 14px; }
-  .no { color: var(--stop); font-weight: 500; }
+  .hint { color: var(--stop); font-weight: 500; }
+  .hint:not(:empty) { margin-top: 26px; }
+  .seal { width: 100%; max-width: 360px; margin: 30px 0 14px; }
 
-  .sealing { --w: min(26vw, 36svh, 400px); position: absolute; inset: 0; display: flex; justify-content: center; align-items: flex-start; gap: clamp(36px, 6vw, 110px); padding-top: calc(var(--w) * 1); }
-  .sheet-text { display: block; font: 400 calc(var(--w) * 0.058)/1.36 var(--hand); color: #2a211b; white-space: pre-wrap; }
+  .sealing { --w: min(38vw, 62svh, 560px); position: absolute; inset: 0; display: flex; justify-content: center; align-items: flex-start; gap: clamp(36px, 6vw, 110px); padding-top: calc(var(--w) * 0.6); }
+  .sheet-text { display: block; font: 400 calc(var(--w) * 0.042)/1.4 var(--hand); color: #2a211b; white-space: pre-wrap; }
   ol { list-style: none; padding: 0; margin-top: clamp(0px, 4vw, 70px); }
   li { font-size: clamp(22px, 2.2vw, 34px); font-weight: 500; line-height: 1.6; letter-spacing: -0.028em; color: color-mix(in srgb, var(--ink) 26%, var(--ground)); transition: color 0.4s; }
   .now { color: var(--ink); }
@@ -273,10 +269,10 @@
   @media (max-width: 640px) {
     main { padding-inline: 12px; }
     aside { padding-inline: 8px; }
-    .who { grid-template-columns: 1fr; gap: 6px; }
+    .who { grid-template-columns: minmax(0, 1fr); gap: 6px; }
     .line { flex-wrap: wrap; }
     .seal, .own { max-width: none; }
-    .sealing { --w: 56vw; flex-direction: column; align-items: center; justify-content: flex-start; }
+    .sealing { --w: 82vw; flex-direction: column; align-items: center; justify-content: flex-start; }
     ol { align-self: center; margin-top: 0; }
   }
 </style>

@@ -48,7 +48,7 @@
   function measure() {
     const [side, , middle] = fan?.children ?? [];
     if (side && middle) small = (side as HTMLElement).offsetWidth / (middle as HTMLElement).offsetWidth;
-    if (say) start = say.offsetTop + say.offsetHeight + Math.max(26, innerHeight * 0.05);
+    if (say) start = say.offsetTop + say.offsetHeight + Math.max(26, innerHeight * 0.062);
   }
   onMount(() => {
     measure();
@@ -120,7 +120,7 @@
 </section>
 
 <style>
-  section { --card: clamp(196px, 20.5vw, 360px); position: relative; height: 520svh; margin-top: -84px; }
+  section { --card: clamp(220px, 23.4vw, 456px); position: relative; height: 520svh; margin-top: -84px; }
   .stage { position: sticky; top: 0; height: 100svh; min-height: 600px; }
 
   .say { position: relative; z-index: 3; padding: calc(84px + clamp(12px, 4svh, 54px)) var(--gut) 0; text-align: center; opacity: calc(1 - var(--leaving) * 1.4); transform: translateY(calc(var(--leaving) * -90px)); }
@@ -132,19 +132,19 @@
   .fan { position: absolute; left: 50%; top: 0; }
   .t {
     --w: var(--card);
-    position: absolute; left: calc(var(--w) / -2); top: 0; display: block; text-decoration: none; transform-origin: 50% 120%; z-index: calc(5 - max(var(--i), -1 * var(--i)));
-    transform: translate(calc(var(--i) * var(--card) * 0.8 + var(--leaving) * var(--i) * 54vw), calc(var(--start) + var(--i) * var(--i) * 13px + var(--leaving) * 24svh)) rotate(calc(var(--i) * (5.5deg + var(--leaving) * 9deg)));
+    position: absolute; left: calc(var(--w) / -2); top: 0; display: block; text-decoration: none; transform-origin: 50% 140%; z-index: calc(5 - max(var(--i), -1 * var(--i)));
+    transform: translate(calc(var(--i) * var(--card) * 0.765 + var(--leaving) * var(--i) * 54vw), calc(var(--start) + var(--i) * var(--i) * 13px + var(--leaving) * 24svh)) rotate(calc(var(--i) * (5deg + var(--leaving) * 9deg)));
   }
   /* The one in the middle is built at the size it has in the story, and shown a little smaller in the hand. */
   .middle {
-    --w: min(24vw, 37svh, 420px); transform-origin: 50% 0;
-    --at: calc(50svh + 8px - var(--w) * 1.42 * (0.5 - 0.325 * var(--open)));
+    --w: min(38vw, 62svh, 700px); transform-origin: 50% 0;
+    --at: calc(50svh + 6px - var(--w) / 1.44 * (0.5 - 0.37 * var(--open)));
     transform: translate(calc(var(--moving) * 19vw), calc(var(--start) + var(--moving) * (var(--at) - var(--start)))) scale(var(--held));
   }
   .in { display: block; animation: deal 0.8s var(--ease) calc((var(--i) + 2) * 0.05s) backwards; transition: translate 0.6s var(--ease); }
   @keyframes deal { from { translate: 0 90px; opacity: 0; } }
   .t:not(.middle):is(:hover, :focus-visible) .in { translate: 0 -26px; }
-  .letter { display: block; font: 400 calc(var(--w) * 0.056) / 1.36 var(--hand); white-space: pre-wrap; }
+  .letter { display: block; font: 400 calc(var(--w) * 0.0375) / 1.4 var(--hand); white-space: pre-wrap; }
 
   .steps { list-style: none; padding: 0; }
   li { position: absolute; left: max(var(--gut), calc(50vw - var(--wrap) / 2)); top: 50svh; width: min(38vw, 660px); translate: 0 -50%; transform: translateY(34px); opacity: 0; visibility: hidden; transition: opacity 0.16s, transform 0.16s, visibility 0s 0.16s; }
@@ -155,14 +155,15 @@
   .year + h2 { font-size: clamp(30px, 3vw, 54px); }
 
   @media (max-width: 860px) {
-    section { --card: min(60vw, 260px); margin-top: -70px; height: 460svh; }
+    section { --card: min(74vw, 320px); margin-top: -70px; height: 460svh; }
     .say { padding-top: 92px; }
     h1 { font-size: clamp(34px, 10.4vw, 72px); }
     h1 br, .say p br { display: none; }
     .acts { gap: 10px; }
     .acts .btn { flex: 1 1 100%; }
     .t:not(.middle) { transform: translate(calc(var(--i) * var(--card) * 0.42 + var(--leaving) * var(--i) * 60vw), calc(var(--start) + var(--i) * var(--i) * 13px + var(--leaving) * 12svh)) rotate(calc(var(--i) * 5.5deg)); }
-    .middle { --w: min(54vw, 25svh); --at: calc(33svh - var(--w) * 1.42 * (0.5 - 0.325 * var(--open))); transform: translate(0, calc(var(--start) + var(--moving) * (var(--at) - var(--start)))) scale(var(--held)); }
+    .middle { --w: min(84vw, 42svh); --at: calc(32svh - var(--w) / 1.44 * (0.5 - 0.37 * var(--open))); transform: translate(0, calc(var(--start) + var(--moving) * (var(--at) - var(--start)))) scale(var(--held)); }
+    .letter { font-size: calc(var(--w) * 0.044); }
     li { top: auto; bottom: 6svh; width: auto; left: var(--gut); right: var(--gut); translate: none; }
     li p { margin-top: 12px; }
   }
@@ -170,7 +171,7 @@
     section { height: auto; }
     .stage { position: relative; height: auto; }
     .fan { height: 0; }
-    .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 40px; padding: calc(var(--card) * 1.42 + 140px) var(--gut) 0; }
+    .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 40px; padding: calc(var(--card) / 1.44 + 140px) var(--gut) 0; }
     li { position: static; width: auto; translate: none; transform: none; opacity: 1; visibility: visible; }
     h2, .year + h2 { font-size: 30px; }
     .year { display: none; }

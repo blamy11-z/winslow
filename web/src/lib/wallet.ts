@@ -6,6 +6,7 @@ import { trouble } from './errors.ts';
 
 const WALLET = 'winslow.wallet';
 const LETTERS = 'winslow.letters';
+const HELD = 'winslow.held';
 
 function saved(name: string): string | null {
   try {
@@ -64,4 +65,31 @@ export function keepLetter(letter: Kept): void {
   const list = keptLetters();
   if (list.some((kept) => kept.id === letter.id)) return;
   save(LETTERS, JSON.stringify([letter, ...list]));
+}
+
+/** A letter that is being sent. Its link exists nowhere else, so it is saved before the letter leaves. */
+export interface Held {
+  hash: string;
+  link: string;
+  to: string;
+  from: string;
+  at: number;
+}
+
+export const holdLetter = (letter: Held): void => save(HELD, JSON.stringify(letter));
+
+export function heldLetter(): Held | null {
+  try {
+    return JSON.parse(saved(HELD) ?? 'null') as Held | null;
+  } catch {
+    return null;
+  }
+}
+
+export function letGo(): void {
+  try {
+    localStorage.removeItem(HELD);
+  } catch {
+    // What could not be saved does not have to be removed.
+  }
 }

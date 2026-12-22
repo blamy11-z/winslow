@@ -10,7 +10,7 @@ Write a letter with a photo, half a minute of your voice or some money in it, an
 
 ## Who it is for
 
-People already write to the future. FutureMe says it has sent [over 20 million letters in 20 years](https://www.futureme.org/). Every one of them is stored by a company, and [its terms](https://memories.net/terms-and-conditions) (12.1) ask people not to put anything sensitive in them. It cannot be otherwise as long as somebody has to keep the letter and be trusted not to look.
+People already write to the future. FutureMe says it has sent [over 20 million letters in 20 years](https://www.futureme.org/). Every one of them is stored by a company, and [its terms](https://memories.net/terms-and-conditions) (12.1) ask people not to put sensitive personal information in them. It cannot be otherwise as long as somebody has to keep the letter and be trusted not to look.
 
 Winslow takes that somebody away:
 
@@ -32,7 +32,7 @@ It installs, builds and opens the site at http://localhost:4180. The site talks 
 |---|---|
 | `npm run check` | types and unit tests of the site |
 | `npm run test:contracts` | 17 tests of the letters contract and 7 of the test dollar (Rust 1.100) |
-| `npm run smoke` | the whole life of a letter in 16 steps with real transactions, about 2 minutes, no keys needed |
+| `npm run smoke` | the whole life of a letter in 18 steps with real transactions, about 2 minutes, no keys needed |
 | `npm run recover -- '<link>'` | opens a letter without the site |
 | `node scripts/cost.mjs <hash>` | what a letter cost, and what it would cost on the main network |
 
@@ -56,20 +56,20 @@ If this site disappears, `npm run recover` still opens a letter from its link: t
 
 | | |
 |---|---|
-| Letters | [`CB3AJ667GDBXAMMBMSNVUPCASH6WN5H5VFN5VOFV72FKHK3UNZ74BWRG`](https://stellar.expert/explorer/testnet/contract/CB3AJ667GDBXAMMBMSNVUPCASH6WN5H5VFN5VOFV72FKHK3UNZ74BWRG) |
+| Letters | [`CBOD4ZR63YXXM7NM5476C6PXVWUMAIBWJZVLREYX5WQR6UQHUNUV4CWS`](https://stellar.expert/explorer/testnet/contract/CBOD4ZR63YXXM7NM5476C6PXVWUMAIBWJZVLREYX5WQR6UQHUNUV4CWS) |
 | Test dollar | [`CBPPP23ZJL627WWUOWSWBCACVQA6BCJ5XPFHY2LKA2DOX4BVWPCECDMN`](https://stellar.expert/explorer/testnet/contract/CBPPP23ZJL627WWUOWSWBCACVQA6BCJ5XPFHY2LKA2DOX4BVWPCECDMN) |
-| A second copy, for `npm run smoke` | [`CBA6DI5I72RAXKOBX2DLTOLZQBYQZQY7HMES7SIIGFI3WA4SR62JAHWE`](https://stellar.expert/explorer/testnet/contract/CBA6DI5I72RAXKOBX2DLTOLZQBYQZQY7HMES7SIIGFI3WA4SR62JAHWE) |
+| A second copy, for `npm run smoke` | [`CDQZW7IEBLK5PX6TTBWPWTLK63QPLIBCVPPDN7G4H6DDNV6ZHYTJSLJK`](https://stellar.expert/explorer/testnet/contract/CDQZW7IEBLK5PX6TTBWPWTLK63QPLIBCVPPDN7G4H6DDNV6ZHYTJSLJK) |
 
 One letter from beginning to end, from a run of `npm run smoke` on December 22, 2026:
 
 | Step | Transaction |
 |---|---|
-| Sealed with a 60 KB photo and $50 | [`5b3ced77…`](https://stellar.expert/explorer/testnet/tx/5b3ced7721c9f7f49cece80f6bd85d26ebc9f20d38b7895cebbdcfed9ba7dc1e) |
-| Someone else adds $25 | [`bfa06123…`](https://stellar.expert/explorer/testnet/tx/bfa06123f8260659ffaffaeea619540295740034748da6c009e37b0187a18432) |
-| The $75 is taken with the link, after the day | [`e252b596…`](https://stellar.expert/explorer/testnet/tx/e252b5964bd9f0d9498d47c943826fa926f1cea0f8f12b3c649578da32e4ce7e) |
-| The contract checks the clock's signature and keeps it | [`6ad9b0ca…`](https://stellar.expert/explorer/testnet/tx/6ad9b0ca17bc620857d88252f4bf6f5efd9eca76328dd687effe99bd01e9afb8) |
+| Sealed with a 110 KB photo and $50 | [`6a4be05a…`](https://stellar.expert/explorer/testnet/tx/6a4be05a7a6f68038d81b49b6b935d2d3b248338d811bbc5b4f65896d2047dca) |
+| Someone else adds $25 | [`b3c11dbc…`](https://stellar.expert/explorer/testnet/tx/b3c11dbcc9457927d67104bfb62f565ccc9f2226cf4a5b4fa9028bd0f9c1382a) |
+| The $75 is taken with the link, after the day | [`1c395309…`](https://stellar.expert/explorer/testnet/tx/1c395309582c62854a41b87fa5a516d16d82d96ccfadeadb7d603d99329407ba) |
+| The contract checks the clock's signature and keeps it | [`68ce2ad0…`](https://stellar.expert/explorer/testnet/tx/68ce2ad026c50489dfb2b79327db59385360c3fa4647ea4a9a37fdc32082a5d5) |
 
-**What it costs.** Sealing that letter cost 73 XLM on the test network, nearly all of it rent for one small entry. The test network stores 7.18 GB against a target of 7, and rent climbs steeply above the target. With the main network's settings of the same day the same call works out at about 0.11 XLM. `scripts/cost.mjs` reads both networks and does the sum.
+**What it costs.** Sealing that letter cost 115 XLM on the test network, nearly all of it rent for one small entry. The test network stores 7.21 GB against a target of 7, and rent climbs steeply above the target. With the main network's settings of the same day the same call works out at about 0.14 XLM. `node scripts/cost.mjs <hash>` reads both networks and does the sum.
 
 ## What it cannot do
 

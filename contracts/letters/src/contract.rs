@@ -1,7 +1,7 @@
 //! The entry points. State is saved before money leaves the contract. Money
 //! coming in is the other way round: it is recorded only after it has arrived.
 
-use soroban_sdk::{contract, contractimpl, xdr::ToXdr, Address, Bytes, BytesN, Env};
+use soroban_sdk::{contract, contractimpl, xdr::ToXdr, Address, Bytes, BytesN, Env, IntoVal};
 
 use crate::{
     clock,
@@ -33,9 +33,11 @@ impl Letters {
     ///
     /// `content` is the encrypted letter. It is not stored: it is part of this
     /// call, and so of the ledger's history. The contract keeps its fingerprint
-    /// and the ledger to look in.
+    /// and the ledger to look in. The writer signs that fingerprint: signing the
+    /// content itself would put a second copy of it into the transaction.
     pub fn seal(env: Env, from: Address, sealing: Sealing, content: Bytes) -> Result<u32, Error> {
-        from.require_auth();
+        let hash = env.crypto().sha256(&content).to_bytes();
+        from.require_auth_for_args((sealing.clone(), hash.clone()).into_val(&env));
         let now = env.ledger().timestamp();
         let opens_at = clock::time_of(sealing.round).ok_or(Error::BadDay)?;
         if opens_at <= now || opens_at - now > MAX_WAIT {
@@ -55,7 +57,7 @@ impl Letters {
                 from: from.clone(),
                 ledger: env.ledger().sequence(),
                 sealed_at: now,
-                hash: env.crypto().sha256(&content).to_bytes(),
+                hash,
                 sealing,
                 amount: 0,
                 gifts: 0,

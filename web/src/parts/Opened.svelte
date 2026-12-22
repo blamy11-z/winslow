@@ -48,16 +48,16 @@
 {/snippet}
 
 <style>
-  .row { --n: 3; --gap: clamp(24px, 5vw, 96px); --w: min(25vw, 400px); display: grid; grid-template-columns: repeat(var(--n), var(--w)); justify-content: space-between; gap: 40px var(--gap); padding-top: calc(var(--w) * 0.94 + 44px); padding-inline: clamp(0px, 3vw, 60px); }
+  .row { --n: 3; --gap: clamp(24px, 3vw, 60px); --w: calc((min(100vw - 2 * var(--gut), var(--wrap)) - 2 * var(--gap)) / 3); display: grid; grid-template-columns: repeat(var(--n), var(--w)); justify-content: space-between; gap: 40px var(--gap); padding-top: calc(var(--w) * 0.52 + 44px); }
   a { display: block; text-decoration: none; transition: translate 0.5s var(--ease); }
-  a:nth-child(3n + 2) { margin-top: calc(var(--w) * 0.1); }
+  a:nth-child(3n + 2) { margin-top: calc(var(--w) * 0.08); }
   a:hover { translate: 0 -8px; }
-  .said { display: block; font: 400 calc(var(--w) * 0.058) / 1.36 var(--hand); white-space: pre-wrap; }
-  .few { font-size: calc(var(--w) * 0.078); line-height: 1.2; }
+  .said { display: block; font: 400 calc(var(--w) * 0.044) / 1.36 var(--hand); white-space: pre-wrap; }
+  .few { font-size: calc(var(--w) * 0.062); line-height: 1.2; }
   .under { display: block; padding-top: 18px; text-align: center; font-size: 17px; line-height: 1.4; color: var(--muted); }
   .under b { display: block; color: var(--ink); }
   @media (max-width: 860px) {
-    .row { --w: min(66vw, 300px); grid-template-columns: var(--w); justify-content: center; gap: calc(var(--w) * 0.94 + 30px) 0; }
+    .row { --w: min(100vw - 2 * var(--gut), 420px); grid-template-columns: var(--w); justify-content: center; gap: calc(var(--w) * 0.52 + 34px) 0; }
     a:nth-child(n) { margin-top: 0; }
   }
 </style>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { clothOf } from '../lib/cloth.ts';
+  import { stockOf } from '../lib/paper.ts';
   import { EMMA } from '../lib/examples.ts';
   import { longDay } from '../lib/format.ts';
   import type { Letter } from '../lib/letters.ts';
@@ -24,14 +24,14 @@
     const middle = waiting.find((letter) => letter.id === EMMA.id) ?? waiting[Math.floor(waiting.length / 2)];
     const others = waiting.filter((letter) => letter !== middle);
     if (!middle || others.length < 4) return [];
-    const used = new Set([clothOf(middle.id).ink]);
+    const used = new Set([stockOf(middle.id)]);
     const picked: Letter[] = [];
     for (let i = 0; i < 4; i++) {
-      // The letter at this distance, or the nearest later one of another cloth.
+      // The letter at this distance, or the nearest later one on other paper.
       const from = Math.round((i * (others.length - 1)) / 3);
       const free = [...others.slice(from), ...others.slice(0, from).reverse()].filter((letter) => !picked.includes(letter));
-      const next = free.find((letter) => !used.has(clothOf(letter.id).ink)) ?? free[0]!;
-      used.add(clothOf(next.id).ink);
+      const next = free.find((letter) => !used.has(stockOf(letter.id))) ?? free[0]!;
+      used.add(stockOf(next.id));
       picked.push(next);
     }
     const [a, b, c, d] = picked.sort((x, y) => x.opensAt - y.opensAt);
@@ -40,7 +40,7 @@
   const row = $derived(
     waiting
       .filter((letter) => !hand.includes(letter))
-      .slice(0, 5)
+      .slice(0, 4)
       .map((letter) => ({ id: letter.id, link: letter.everyone!.link, title: letter.everyone!.title, opensAt: letter.opensAt })),
   );
 
@@ -70,7 +70,7 @@
   <Clock waiting={[hand[0], hand[1], hand[4]].filter((letter) => letter !== undefined)} />
 
   <section class="wrap fact">
-    <p>Over <b>20 million letters</b> to the future have gone through one website. Its terms ask people to leave out anything sensitive. <b>Here there is nobody who could look.</b></p>
+    <p>Over <b>20 million letters</b> to the future have gone through one website. Its terms ask people to leave out sensitive personal information. <b>Here there is nobody who could look.</b></p>
     <p class="small muted">The number is from <a href="https://www.futureme.org/" target="_blank" rel="noreferrer">FutureMe’s home page</a>, the request from <a href="https://memories.net/terms-and-conditions" target="_blank" rel="noreferrer">its terms</a>, section 12.1. Both read on December 22, 2026.</p>
   </section>
 
@@ -129,9 +129,9 @@
   li a { display: block; padding-block: 0.13em; font-size: clamp(34px, 5vw, 84px); font-weight: 500; line-height: 1.06; letter-spacing: -0.044em; text-decoration: none; transition: color 0.3s, transform 0.6s var(--ease); }
   ul:is(:hover, :focus-within) a:not(:hover, :focus) { color: color-mix(in srgb, var(--ink) 34%, var(--ground)); }
   li a:is(:hover, :focus) { transform: translateX(12px); }
-  .pick { --w: clamp(220px, 23vw, 390px); position: relative; justify-self: center; width: var(--w); height: calc(var(--w) * 1.42); }
+  .pick { --w: min(36vw, 580px); position: relative; justify-self: end; width: var(--w); height: calc(var(--w) / 1.44); }
   .choice { position: absolute; inset: 0; transform: rotate(9deg) translateY(36px); opacity: 0; transition: transform 0.7s var(--ease), opacity 0.35s; }
-  .choice.on { transform: rotate(4.5deg); opacity: 1; }
+  .choice.on { transform: rotate(3deg); opacity: 1; }
 
   dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 clamp(40px, 6vw, 100px); margin-top: clamp(36px, 4vw, 64px); }
   dl > div { padding-block: 28px 34px; border-top: 1px solid var(--line-strong); }
@@ -139,8 +139,8 @@
   dd { margin: 12px 0 0; max-width: 48ch; color: var(--muted); }
 
   .end { display: grid; justify-items: center; text-align: center; padding-inline: var(--gut); padding-bottom: var(--section); }
-  .last { --w: clamp(190px, 17vw, 270px); text-align: left; margin: calc(var(--w) * 0.8) 0 clamp(40px, 4.4vw, 70px); }
-  .dear { font: 400 calc(var(--w) * 0.1) / 1 var(--hand); }
+  .last { --w: clamp(240px, 25vw, 400px); text-align: left; margin: calc(var(--w) * 0.55) 0 clamp(40px, 4.4vw, 70px); }
+  .dear { font: 400 calc(var(--w) * 0.075) / 1 var(--hand); }
   .dear i { display: inline-block; width: 2px; height: 0.95em; vertical-align: -0.15em; background: currentColor; animation: blink 1.1s steps(1) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
   .end h2 { font-size: clamp(42px, 6.4vw, 108px); max-width: 15ch; }

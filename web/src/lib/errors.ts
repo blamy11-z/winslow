@@ -15,7 +15,7 @@ export const REFUSALS: Readonly<Record<number, readonly [code: string, message: 
   1: ['NoSuchLetter', 'There is no letter with this number.'],
   10: ['BadDay', 'Pick a moment in the future, at most a hundred years from now.'],
   11: ['BadSize', 'This letter is too big. A smaller photo or a shorter recording will fit.'],
-  12: ['BadTitle', 'Give it a title of up to 80 characters.'],
+  12: ['BadTitle', 'Give it a title, and a shorter one.'],
   20: ['TooEarly', 'It is not time yet.'],
   21: ['BadSignature', 'The clock has not signed this moment yet.'],
   29: ['PublicLetter', 'A letter everyone can read cannot hold money.'],

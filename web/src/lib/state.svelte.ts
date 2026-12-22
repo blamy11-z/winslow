@@ -1,4 +1,7 @@
-import { countLetters, explorer, myAddress, myBalance, openLetter, outsideOf, publicLetters, type Letter } from './letters.ts';
+import { dropDraft } from './draft.ts';
+import { go, route } from './router.svelte.ts';
+import { heldLetter } from './wallet.ts';
+import { countLetters, explorer, findHeld, myAddress, myBalance, openLetter, outsideOf, publicLetters, type Letter } from './letters.ts';
 
 /** Ticks once a second, for everything that counts down. */
 export const time = $state({ now: Date.now() });
@@ -58,6 +61,20 @@ export async function loadBoard(): Promise<void> {
     void countLetters().then((count) => (board.count = count), () => {});
   }
   board.loading = false;
+}
+
+/** Picks up a letter that was being sealed when the page was closed, so that its link is not lost. */
+export async function pickUp(): Promise<void> {
+  while (heldLetter()) {
+    const found = await findHeld().catch(() => null);
+    if (!found) {
+      await new Promise((done) => setTimeout(done, 5000));
+      continue;
+    }
+    dropDraft();
+    say('The letter you were sealing arrived. It is under Yours.');
+    if (route.page === 'write') go(`l/${found.id}/${found.link}`);
+  }
 }
 
 export async function refreshMe(): Promise<void> {

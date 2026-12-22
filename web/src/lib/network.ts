@@ -14,7 +14,7 @@ export const NETWORK = {
   /** Answers what happened in a ledger long after the nodes above have forgotten it. */
   history: 'https://horizon-testnet.stellar.org',
   // Another copy of the contract can be tried without touching the code.
-  letters: (import.meta.env.VITE_LETTERS as string | undefined) || 'CB3AJ667GDBXAMMBMSNVUPCASH6WN5H5VFN5VOFV72FKHK3UNZ74BWRG',
+  letters: (import.meta.env.VITE_LETTERS as string | undefined) || 'CBOD4ZR63YXXM7NM5476C6PXVWUMAIBWJZVLREYX5WQR6UQHUNUV4CWS',
   testDollar: 'CBPPP23ZJL627WWUOWSWBCACVQA6BCJ5XPFHY2LKA2DOX4BVWPCECDMN',
 } as const;
 

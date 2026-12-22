@@ -24,7 +24,7 @@ The *outside* is the name of the sender and the receiver. The link alone opens i
 4 + n     letter, locked with both                   padded to a multiple of 512 bytes
 ```
 
-Lengths are 32-bit little-endian. Inside the letter come a small JSON header (text and media types), the photo and the voice, packed the same way. The whole is at most 120,000 bytes: the network takes 132,096 bytes in one transaction, and the call around the letter needs some of that. The site shrinks photos until they fit and records voices at 14 kbit/s for at most 30 seconds.
+Lengths are 32-bit little-endian. Inside the letter come a small JSON header (text and media types), the photo and the voice, packed the same way. The whole is at most 120,000 bytes: the network takes 132,096 bytes in one transaction, and the call around the letter needs some of that. The writer's signature covers the letter's SHA-256 and not the letter itself. Signing the plain arguments would put a second copy of the letter into the transaction and halve what fits. The site shrinks photos until they fit and records voices at 14 kbit/s for at most 30 seconds.
 
 ## Where the letter is kept
 
@@ -78,4 +78,5 @@ The site asks four public relays, one after the other. A relay cannot lie: tlock
 - **No accounts.** The link is the whole access. That makes losing it final, and the site says so before and after sealing.
 - **The link seals the money too.** One secret to hand over instead of two.
 - **Titles of public letters are plain text.** A prediction is worth something only if everyone can see today that it exists.
+- **The link is saved before the letter leaves.** If the page closes while a letter is being sealed, the site finds it again by its fingerprint.
 - **Refusals name their reason.** Each error of the contract has its own number and its own sentence on the site.

@@ -19,7 +19,7 @@
 </div>
 
 <style>
-  .printed { --w: 64mm; display: grid; grid-template-columns: auto 1fr; gap: 12mm; padding: 14mm; align-items: start; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .printed { --w: 82mm; display: grid; grid-template-columns: auto 1fr; gap: 12mm; padding: 14mm; align-items: start; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   h1 { font-size: 24pt; line-height: 1.08; letter-spacing: -0.03em; }
   p { margin-top: 5mm; font-size: 11pt; }
   .qr { width: 46mm; margin-top: 7mm; }

@@ -9,12 +9,12 @@ Winslow seals letters, photos, voices and money until a day you pick. Nobody can
 **3. Open a letter without us (1 min).** The site is not needed to read a letter:
 
 ```bash
-npm run recover -- 14/qkFT-QzbnrKU_DrC9XhVig --archive
+npm run recover -- 15/RW0dgFAPmOj5P3xcDwSBLA --archive
 ```
 
 You should see a letter about pancakes, read from the files that Stellar's validators publish. Leave out `--archive` to go through Horizon. (`npm start` has installed what the script needs.)
 
-**4. Watch everything that must fail, fail (2 min, runs by itself).** `npm run smoke` lives through a letter with real transactions: sealed with a photo and money, topped up by someone else, refused early, refused with a wrong link, opened on time, paid out once, refused the second time, and read again with the clock switched off. It needs no keys and ends with `All 16 steps passed.`
+**4. Watch everything that must fail, fail (2 min, runs by itself).** `npm run smoke` lives through a letter with real transactions: sealed with a photo and money, topped up by someone else, refused early, refused with a wrong link, opened on time, paid out once, refused the second time, and read again with the clock switched off. It needs no keys and ends with `All 18 steps passed.`
 
 **5. Read the part that has to be right.** [`contracts/letters/src/contract.rs`](contracts/letters/src/contract.rs) is the contract, [`clock.rs`](contracts/letters/src/clock.rs) checks the BLS signature, [`web/src/lib/sealing.ts`](web/src/lib/sealing.ts) is all of the encryption. [docs/spec.md](docs/spec.md) says why each piece is the way it is.
 

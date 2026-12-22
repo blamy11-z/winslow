@@ -106,6 +106,24 @@ fn only_the_writer_can_seal_in_their_name_and_only_the_giver_can_give() {
     assert!(!give_signed_by(&stranger));
     assert!(give_signed_by(&giver));
 
+    let seal_signed_for = |size: usize| {
+        let signed = w.env.crypto().sha256(&w.bytes(9, 100)).to_bytes();
+        w.letters
+            .mock_auths(&[MockAuth {
+                address: &w.writer,
+                invoke: &MockAuthInvoke {
+                    contract: &w.letters.address,
+                    fn_name: "seal",
+                    args: (w.sealing(), signed).into_val(&w.env),
+                    sub_invokes: &[],
+                },
+            }])
+            .try_seal(&w.writer, &w.sealing(), &w.bytes(9, size))
+            .is_ok()
+    };
+    assert!(seal_signed_for(100));
+    assert!(!seal_signed_for(101));
+
     w.env.set_auths(&[]);
     assert!(w
         .letters

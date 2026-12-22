@@ -2,11 +2,11 @@
 
 import { Address, Keypair, TransactionBuilder, nativeToScVal, scValToNative, xdr } from '@stellar/stellar-sdk/base';
 import { roundAt, signatureOf, timeOf } from './clock.ts';
-import { rule, trouble } from './errors.ts';
+import { LetterError, rule, trouble } from './errors.ts';
 import { toCents, toUnits } from './money.ts';
 import { NETWORK, ask, entries, fund, instanceOf, online, send, stored, storedUnder, type Call, type Sent } from './network.ts';
 import { claimSeed, linkBytes, linkText, newLink, open, readOutside, seal, MAX_SEALED, type Content, type Outside } from './sealing.ts';
-import { keepLetter, openWallet, wallet } from './wallet.ts';
+import { heldLetter, holdLetter, keepLetter, letGo, openWallet, wallet } from './wallet.ts';
 
 export interface Letter {
   id: number;
@@ -94,24 +94,33 @@ const signatureKey = (round: number) => storedUnder(NETWORK.letters, list([symbo
 export async function readLetters(ids: number[]): Promise<Letter[]> {
   if (!ids.length) return [];
   const { found } = await entries(ids.map(letterKey));
-  return ids.flatMap((id, index) => {
-    const kept = stored(found[index]) as Stored | null;
-    return kept ? [toLetter(id, kept)] : [];
-  });
+  const letters = await Promise.all(
+    ids.map(async (id, index) => {
+      const kept = (stored(found[index]) as Stored | null) ?? (await archived<Stored>('letter', u32(id)));
+      return kept ? [toLetter(id, kept)] : [];
+    }),
+  );
+  return letters.flat();
 }
 
+/** An entry whose rent ran out is archived, and a plain read does not see it. A rehearsed call brings it back. */
+const archived = async <T>(view: string, ...args: xdr.ScVal[]): Promise<T | null> => (await ask(letters(view, ...args)).catch(() => null)) as T | null;
+
 export async function readLetter(id: number): Promise<Letter> {
-  if (!Number.isInteger(id) || id < 0) throw rule(1);
+  if (!Number.isInteger(id) || id < 0 || id > 0xffff_ffff) throw rule(1);
   const [letter] = await readLetters([id]);
-  if (letter) return letter;
-  // An entry whose rent ran out is archived, and the plain read above does not see it. A rehearsed call brings it back.
-  return toLetter(id, (await ask(letters('letter', u32(id)))) as Stored);
+  // Asked once more in the open, this gives the reason: no such letter, or no connection.
+  return letter ?? toLetter(id, (await ask(letters('letter', u32(id)))) as Stored);
 }
 
 export async function countLetters(): Promise<number> {
   const [contract] = (await entries([instanceOf(NETWORK.letters)])).found;
-  // The test network is wiped a few times a year, and the contract with it.
-  if (contract?.type !== 'contractData' || contract.contractData.val.type !== 'scvContractInstance') throw trouble('Missing');
+  if (contract?.type !== 'contractData' || contract.contractData.val.type !== 'scvContractInstance') {
+    // Archived, or gone: the test network is wiped a few times a year, and the contract with it.
+    const count = await archived<number>('count');
+    if (count === null) throw trouble('Missing');
+    return count;
+  }
   const count = contract.contractData.val.instance.storage?.find((entry) => entry.val.type === 'scvU32')?.val;
   return count?.type === 'scvU32' ? count.u32 : 0;
 }
@@ -172,7 +181,7 @@ export async function openLetter(letter: Letter, link: string): Promise<Content>
 }
 
 async function keptSignature(round: number): Promise<Uint8Array | null> {
-  return stored((await entries([signatureKey(round)])).found[0]) as Uint8Array | null;
+  return (stored((await entries([signatureKey(round)])).found[0]) as Uint8Array | null) ?? archived<Uint8Array>('signature', u64(round));
 }
 
 /** From the clock, or from the contract if the clock does not answer and someone has left it there. */
@@ -226,6 +235,8 @@ export interface Sealed {
   id: number;
   link: string;
   hash: string;
+  /** Why the money did not go in, if it did not. The letter is sealed all the same. */
+  unpaid?: LetterError;
 }
 
 /** Seals a letter and puts the money in. `step` hears what is going on. */
@@ -234,6 +245,7 @@ export function sealLetter(draft: Draft, step: (now: 'wallet' | 'locks' | 'ledge
     if (typeof draft.opensAt === 'number' && draft.opensAt <= Date.now()) throw rule(10);
     step('wallet');
     const me = await setUp();
+    if (draft.gift > (await balanceOf(me.publicKey()))) throw rule(34);
     step('locks');
     const link = newLink();
     const round = roundAt(typeof draft.opensAt === 'number' ? draft.opensAt : draft.opensAt());
@@ -243,15 +255,38 @@ export function sealLetter(draft: Draft, step: (now: 'wallet' | 'locks' | 'ledge
     step('ledger');
     const readers = draft.title ? list([symbol('Everyone'), struct({ title: text(draft.title), secret: bytes(link) })]) : list([symbol('Link')]);
     const sealing = struct({ round: u64(round), claim_key: bytes(claim.rawPublicKey()), readers });
-    const { hash, value } = await send(me, letters('seal', who(me.publicKey()), sealing, bytes(sealed)));
-    const id = value as number;
-    keepLetter({ id, link: linkText(link), ...draft.outside, mine: true });
+    holdLetter({ hash: hex(await digest(sealed)), link: linkText(link), ...draft.outside, at: Date.now() });
+    const { hash, value } = await send(me, letters('seal', who(me.publicKey()), sealing, bytes(sealed))).catch((error: unknown) => {
+      // Only after a lost answer may the letter still be there. `findHeld` looks for it later.
+      if (!(error instanceof LetterError && error.code === 'Lost')) letGo();
+      throw error;
+    });
+    const made: Sealed = { id: value as number, link: linkText(link), hash };
+    keepLetter({ id: made.id, link: made.link, ...draft.outside, mine: true });
+    letGo();
     if (draft.gift > 0) {
       step('money');
-      await send(me, letters('give', u32(id), who(me.publicKey()), i128(toUnits(draft.gift))));
+      await send(me, letters('give', u32(made.id), who(me.publicKey()), i128(toUnits(draft.gift)))).catch((error: unknown) => {
+        made.unpaid = error instanceof LetterError ? error : trouble('Unexpected');
+      });
     }
-    return { id, link: linkText(link), hash };
+    return made;
   });
+}
+
+/**
+ * Looks for a letter that was on its way when the page was closed. Gives its number and link once it has arrived, and
+ * `null` while it has not. After five minutes it can no longer arrive, and is forgotten.
+ */
+export async function findHeld(): Promise<{ id: number; link: string } | null> {
+  const held = heldLetter();
+  if (!held) return null;
+  const count = await countLetters();
+  const latest = await readLetters(Array.from({ length: Math.min(count, 100) }, (_, back) => count - 1 - back));
+  const letter = latest.find(({ hash }) => hash === held.hash);
+  if (letter) keepLetter({ id: letter.id, link: held.link, to: held.to, from: held.from, mine: true });
+  if (letter || Date.now() - held.at > 300_000) letGo();
+  return letter ? { id: letter.id, link: held.link } : null;
 }
 
 export const giveMoney = (id: number, cents: number): Promise<Sent> =>

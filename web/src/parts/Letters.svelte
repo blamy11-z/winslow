@@ -35,11 +35,12 @@
 </div>
 
 <style>
-  .grid { --n: 5; --gap: clamp(14px, 1.3vw, 24px); --w: calc((min(100vw - 2 * var(--gut), var(--wrap)) - (var(--n) - 1) * var(--gap)) / var(--n)); display: grid; grid-template-columns: repeat(var(--n), minmax(0, var(--w))); gap: 44px var(--gap); }
-  a { display: block; text-decoration: none; border-radius: calc(var(--w) * 0.07); transform: translate(calc(var(--i) * var(--turn) * var(--w) * -0.16), calc(var(--i) * var(--i) * var(--turn) * 14px)) rotate(calc(var(--i) * var(--turn) * 5.5deg)); transform-origin: 50% 120%; z-index: calc(5 - max(var(--i), -1 * var(--i))); transition: translate 0.5s var(--ease); }
+  .grid { --n: 4; --gap: clamp(16px, 1.7vw, 30px); --w: calc((min(100vw - 2 * var(--gut), var(--wrap)) - (var(--n) - 1) * var(--gap)) / var(--n)); display: grid; grid-template-columns: repeat(var(--n), minmax(0, var(--w))); gap: 48px var(--gap); }
+  a { display: block; text-decoration: none; border-radius: calc(var(--w) * 0.025); transform: translate(calc(var(--i) * var(--turn) * var(--w) * -0.2), calc(var(--i) * var(--i) * var(--turn) * 14px)) rotate(calc(var(--i) * var(--turn) * 5.5deg)); transform-origin: 50% 170%; z-index: calc(5 - max(var(--i), -1 * var(--i))); transition: translate 0.5s var(--ease); }
   a:hover { translate: 0 -10px; }
   .under { display: block; padding-top: 16px; text-align: center; font-size: 17px; color: color-mix(in srgb, var(--ink) 78%, var(--ground)); font-variant-numeric: tabular-nums; opacity: calc(1 - var(--turn) * 2); }
   .due .under { color: var(--back); font-weight: 500; }
   @media (max-width: 1100px) { .grid { --n: 3; } }
-  @media (max-width: 860px) { .grid { --n: 2; --gap: 14px; gap: 30px var(--gap); } .dealt a:nth-child(5) { display: none; } }
+  @media (max-width: 860px) { .grid { --n: 2; --gap: 14px; gap: 28px var(--gap); } }
+  @media (max-width: 520px) { .grid { --n: 1; } }
 </style>

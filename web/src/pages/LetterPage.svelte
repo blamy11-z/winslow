@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { calendarFile, download } from '../lib/calendar.ts';
   import { signatureOf } from '../lib/clock.ts';
   import { LetterError, trouble } from '../lib/errors.ts';
@@ -29,6 +29,7 @@
   let wrong = $state(false);
   let content = $state<Content>();
   let opening = $state(false);
+  let paper = $state<HTMLElement>();
   /** The first words, while the sheet comes out of the envelope. */
   let peek = $state('');
   let refused = $state('');
@@ -87,6 +88,8 @@
       await pause(calm ? 0 : 2300);
       content = inside;
       scrollTo({ top: 0, behavior: 'instant' });
+      await tick();
+      paper?.focus({ preventScroll: true });
       saved = await isKept(letter.round).catch(() => false);
     } catch (error) {
       complain(error);
@@ -139,7 +142,7 @@
     <article>
       <div class="lying"><Envelope {id} flap={0} out={0} seal={0} /></div>
       <div class="inside">
-        <div class="paper">
+        <div class="paper" bind:this={paper} tabindex="-1">
           <p class="small muted">{outside?.to ? `To ${outside.to}. ` : ''}Sealed {when(letter.sealedAt)}{letter.everyone ? `, “${letter.everyone.title}”` : ''}</p>
           {#if content.text}<div class={['words', { few: content.text.length < 240 }]}>{content.text}</div>{/if}
           {#if photo}<img src={photo} alt="Sealed with the letter" />{/if}
@@ -151,7 +154,7 @@
             <div><b class="sum">{usd(inside)}</b><p class="muted small">{letter.gifts > 1 ? 'Put in over time.' : 'It was sealed inside with the letter.'} Play money.</p></div>
             <button type="button" class="btn" disabled={Boolean(working)} onclick={() => act('take', () => takeMoney(id, link), `${usd(inside)} is in your wallet.`)}>{working === 'take' ? 'Taking it out…' : 'Take it out'}</button>
           </div>
-        {:else if letter.taken}<p class="muted">The {usd(inside)} that was inside has been taken out.</p>{/if}
+        {:else if letter.taken}<p class="muted">The money that was inside has been taken out.</p>{/if}
         <div class="after small">
           <p>{#if saved}The contract keeps the signature that opened this letter, so it can be read even if the clock is switched off.{:else}You can leave the signature that opened this letter in the contract. Then it can be read even if the clock is switched off one day.{/if}</p>
           {#if !saved}<button type="button" class="btn quiet slim" disabled={Boolean(working)} onclick={async () => { if (await act('keep', () => keepSignature(letter!.round), 'The contract checked the signature and keeps it.')) saved = true; }}>{working === 'keep' ? 'Leaving it…' : 'Leave it there'}</button>{/if}
@@ -213,7 +216,7 @@
         <div class="qr"><Qr text={url} label="The link of this letter as a QR code" /></div>
         <div>
           <h2>This link is the only way in.</h2>
-          <p class="muted">We do not have a copy. Send it, print it, or do both. Someone who finds it early learns who the letter is for and when it opens, and nothing more.</p>
+          <p class="muted">We do not have a copy. Send it, print it, or do both. Someone who finds it early sees who wrote it, who it is for, when it opens and how much money is inside. Not a word of the letter.</p>
           <div class="acts">
             <button type="button" class="btn" onclick={() => copy(url, 'The link is copied.')}>Copy the link</button>
             <button type="button" class="btn quiet" onclick={() => printCard({ id, title, url, opensAt: letter!.opensAt })}>Print a card</button>
@@ -230,12 +233,12 @@
 </main>
 
 <style>
-  .shut { --w: clamp(220px, min(25vw, 48svh), 430px); display: grid; grid-template-columns: 5fr 7fr; gap: 48px clamp(40px, 6vw, 110px); align-items: center; }
+  .shut { --w: min(41vw, 74svh, 640px); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 48px clamp(40px, 5.6vw, 100px); align-items: center; }
   .cover { justify-self: center; animation: arrive 0.9s var(--ease); transition: transform 0.9s var(--ease); }
   /* Makes room above for the flap and the sheet. */
-  .up { transform: translateY(calc(var(--w) * 0.12)) scale(0.66); transform-origin: 50% 100%; }
+  .up { transform: translateY(calc(var(--w) * 0.18)) scale(0.84); transform-origin: 50% 100%; }
   @keyframes arrive { from { transform: translateY(60px) rotate(-3deg); opacity: 0; } }
-  .peek { display: block; font: 400 calc(var(--w) * 0.058)/1.36 var(--hand); color: #2a211b; white-space: pre-wrap; }
+  .peek { display: block; font: 400 calc(var(--w) * 0.042)/1.4 var(--hand); color: #2a211b; white-space: pre-wrap; }
   .big { font-size: clamp(60px, 8.6vw, 150px); letter-spacing: -0.055em; margin: 6px 0 18px -0.05em; }
   .rest { font-size: clamp(18px, 1.4vw, 21px); max-width: 44ch; }
   .refused { color: var(--stop); font-weight: 500; max-width: 48ch; }
@@ -251,16 +254,17 @@
   .gift input:focus { border-color: var(--ink); }
   .gift input::-webkit-inner-spin-button { display: none; }
 
-  .keep { display: grid; grid-template-columns: 5fr 7fr; gap: 40px clamp(40px, 6vw, 110px); align-items: center; margin-top: var(--section); }
+  .keep { --w: min(41vw, 74svh, 640px); display: grid; grid-template-columns: var(--w) minmax(0, 1fr); gap: 40px clamp(40px, 5.6vw, 100px); align-items: center; margin-top: var(--section); }
   .keep h2 { font-size: clamp(32px, 3.6vw, 60px); }
   .keep p { margin-top: 18px; max-width: 46ch; }
   .qr { justify-self: center; width: clamp(200px, 20vw, 300px); }
   .back { margin-top: 48px; }
 
-  article { --w: clamp(150px, 15vw, 250px); display: grid; grid-template-columns: var(--w) minmax(0, 820px); gap: 40px clamp(36px, 5vw, 90px); align-items: start; }
-  .lying { position: sticky; top: 32px; padding-top: calc(var(--w) * 0.94); transform: rotate(-4deg); }
+  article { --w: clamp(170px, 21vw, 350px); display: grid; grid-template-columns: var(--w) minmax(0, 820px); gap: 40px clamp(36px, 5vw, 90px); align-items: start; }
+  .lying { position: sticky; top: 32px; padding-top: calc(var(--w) * 0.54); transform: rotate(-4deg); }
   .inside { display: grid; gap: 34px; animation: appear 0.9s var(--ease) backwards; }
   @keyframes appear { from { opacity: 0; transform: translateY(34px); } }
+  .paper:focus { outline: none; }
   .paper { display: grid; gap: clamp(26px, 2.6vw, 42px); padding: clamp(26px, 4vw, 72px); border-radius: 5px; background: linear-gradient(#fffdf7, #faf4e8); box-shadow: 0 1px 2px rgb(40 24 10 / 0.12), 0 34px 54px -30px rgb(40 24 10 / 0.42); }
   .words { font: 400 clamp(20px, 1.5vw, 25px)/1.55 var(--hand); white-space: pre-wrap; overflow-wrap: anywhere; }
   .few { font-size: clamp(25px, 2.3vw, 38px); line-height: 1.3; letter-spacing: -0.012em; }
@@ -277,8 +281,8 @@
 
   @media (max-width: 860px) {
     .shut, .keep, article { grid-template-columns: minmax(0, 1fr); }
-    .shut { --w: min(52vw, 230px); gap: 34px; }
-    .up { transform: none; margin-top: calc(var(--w) * 0.94); }
+    .shut { --w: calc(100vw - 2 * var(--gut)); gap: 34px; }
+    .up { transform: none; margin-top: calc(var(--w) * 0.52); }
     .qr { justify-self: start; }
     .lying { display: none; }
     .big { font-size: 18.5vw; }
