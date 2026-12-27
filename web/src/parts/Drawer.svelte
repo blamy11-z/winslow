@@ -1,7 +1,7 @@
 <script lang="ts">
   // Letters that wait, one behind the other. The nearest day stands in front, and the further away a letter opens, the
   // deeper in the dark it stands.
-  import { shutEnvelope } from '../lib/art.ts';
+  import { shutEnvelope } from '../lib/art.svelte.ts';
   import { left, longDay, shortDay } from '../lib/format.ts';
   import type { Letter } from '../lib/letters.ts';
   import { time } from '../lib/state.svelte.ts';
@@ -16,13 +16,23 @@
   /** How deep the drawer is, in parts of the front width: enough for the title of the last one to be seen. */
   const deep = (line: number, least: number) => Math.max(least, line / (step * size(letters.length - 1)));
   const next = $derived(letters[0] && left(time.now, letters[0].opensAt));
+
+  let drawer = $state<HTMLElement>();
+  /** The paper is painted when somebody comes near. At the top of the page the graphics card has other work. */
+  let near = $state(false);
+  $effect(() => {
+    if (!drawer || near) return;
+    const watch = new IntersectionObserver(([seen]) => (near = seen!.isIntersecting), { rootMargin: '120% 0px' });
+    watch.observe(drawer);
+    return () => watch.disconnect();
+  });
 </script>
 
 {#if letters.length}
-  <ol style:--last={size(letters.length - 1)} style:--wide="{deep(4.4, 205)}cqw" style:--slim="{deep(11.5, 400)}cqw">
+  <ol bind:this={drawer} style:--last={size(letters.length - 1)} style:--wide="{deep(4.4, 205)}cqw" style:--slim="{deep(11.5, 400)}cqw">
     {#each letters as letter, i (letter.id)}
       <li style:--s={size(i)} style:z-index={letters.length - i}>
-        <a href="#/l/{letter.id}/{letter.everyone?.link}" style:background-image={shutEnvelope(letter.id, RATIO)} style:--dark={Math.min(0.72, i * step * 1.25)}>
+        <a href="#/l/{letter.id}/{letter.everyone?.link}" style:background-image={near ? shutEnvelope(letter.id, RATIO) : null} style:--dark={Math.min(0.72, i * step * 1.25)}>
           <b dir="auto">{letter.everyone?.title}</b><span class="num">{shortDay(letter.opensAt)}</span>
           {#if i === 0 && next}<small><span class="on">Opens {longDay(letter.opensAt)},{' '}</span><span class="num">{next.big}{next.rest ? ` and ${next.rest}` : ''}</span> to go</small>{/if}
         </a>

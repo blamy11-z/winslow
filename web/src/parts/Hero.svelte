@@ -50,6 +50,8 @@
   const ANSWERED = 6.45;
   const TOLD = 11;
   let since = $state(watched || still ? TOLD : 0);
+  /** Before the envelope can be seen nothing happens to it. */
+  let drawn = $state(false);
   const trying = $derived(since >= TRIED && since < TOLD);
   const answered = $derived(since >= ANSWERED && since < TOLD);
   /** How far the flap is pulled, as a part of what the paper gives: up fast, a held strain that shakes, and let go. */
@@ -101,10 +103,12 @@
   onMount(() => {
     let frame = 0;
     if (since < TOLD) {
-      let last = performance.now();
+      const start = performance.now();
+      let last = start;
       const arrive = (now: number) => {
-        // Whoever scrolls or pulls does not wait for it.
-        since = scrollY > 40 ? TOLD : Math.min(TOLD, since + Math.min(0.05, Math.max(0, now - last) / 1000));
+        // Whoever scrolls or pulls does not wait for it, and on a slow device the words do not wait for the picture.
+        if (scrollY > 40) since = TOLD;
+        else if (drawn || now - start > 2000) since = Math.min(TOLD, since + Math.min(0.05, Math.max(0, now - last) / 1000));
         last = now;
         if (since < TOLD) frame = requestAnimationFrame(arrive);
       };
@@ -188,7 +192,7 @@
 
 <section bind:this={section} class={{ brief }}>
   <div class="stage" bind:this={pullSeal}>
-    <Cover id={letter?.id ?? 8} {pose} bind:room onpull={() => void tooEarly()}>
+    <Cover id={letter?.id ?? 8} {pose} bind:room bind:drawn onpull={() => void tooEarly()}>
       {#snippet flap()}<h1>Letters that stay shut <br />until the day <br />you pick.</h1>{/snippet}
       {#snippet left()}
         {#if letter}{#key trying}<p class={['label', { on: since >= ARRIVAL }]}>{#if trying}<b>Someone tries the seal</b>today, {longDay(time.now)}{:else}<b>For Emma, from her dad</b><a href="#/l/{letter.id}/{letter.everyone?.link}">Letter {letter.id}</a>, sealed {longDay(letter.sealedAt)}{/if}</p>{/key}{/if}

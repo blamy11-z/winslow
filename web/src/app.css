@@ -19,13 +19,14 @@
   --sans: 'Figtree Variable', system-ui, sans-serif; /* labels, buttons, facts */
   --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --grain: none; /* laid over it by art.svelte.ts */
 }
 
 * { box-sizing: border-box; margin: 0; }
 html { background: var(--ground); color-scheme: dark; -webkit-text-size-adjust: 100%; scrollbar-color: #3a322b var(--ground); }
 body { font: 400 17px/1.55 var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
 /* The room is not quite dark: one lamp above on the left, the grain of the paper everywhere. */
-body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--grain, none), radial-gradient(90vw 70vh at 26% -12%, rgb(241 214 178 / 0.075), transparent 70%); pointer-events: none; }
+body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--grain), radial-gradient(90vw 70vh at 26% -12%, rgb(241 214 178 / 0.075), transparent 70%); pointer-events: none; }
 h1, h2, h3 { font-family: var(--serif); font-weight: 400; text-wrap: balance; }
 h1 { font-size: clamp(44px, 6.4vw, 104px); line-height: 1.02; letter-spacing: -0.035em; }
 h2 { font-size: clamp(36px, 4.7vw, 76px); line-height: 1.05; letter-spacing: -0.032em; }

@@ -125,7 +125,7 @@ vec4 seal(vec2 q,float half_,float size,float light){
   float pressed=smoothstep(.62,.8,T.z),e=.014,c=broken(p);
   float a=smoothstep(0.,1.6/size,rim(p)-length(p));
   if(half_!=0.) a*=smoothstep(-.8/size,.8/size,c*half_);
-  vec2 g=vec2(high(p+vec2(e,0.),pressed)-high(p-vec2(e,0.),pressed),high(p+vec2(0.,e),pressed)-high(p-vec2(0.,e),pressed))/(2.*e);
+  vec2 g=vec2(0.); for(int i=0;i<4;i++){float n=float(i); vec2 to=n<.5?vec2(1.,0.):n<1.5?vec2(-1.,0.):n<2.5?vec2(0.,1.):vec2(0.,-1.); g+=to*high(p+to*e,pressed);} g/=2.*e;
   vec3 N=normalize(vec3(-g.x*.66,g.y*.66,1.)); vec3 H=normalize(L+vec3(0.,0.,1.));
   vec3 k=WAX*(.34+.62*max(dot(N,L),0.)/L.z)*mix(1.,light,.5)*(1.+.05*(noise(p*9.+S.z)-.5))+vec3(1.,.8,.7)*pow(max(dot(N,H),0.),5.)*.03*light;
   if(half_!=0.) k*=1.-.45*exp(-abs(c)*size*.35)*T.w;
@@ -148,6 +148,10 @@ void main(){
   /* The strain, 0 to 1. It bends the panels around the wax, and under the lifted edge the red inside shines through. */
   float pull=clamp(T.y/(F.x*GIVES),0.,1.); vec2 tent=q-vec2(0.,S.x); tent=pull*.62*exp(-dot(tent,tent)/(S.y*S.y*9.))*tent/(length(tent)+S.y*.5);
   float gap=pull*pull*smoothstep(0.,.5,sin(3.1416*clamp(q.y/F.x,0.,1.)))*step(0.,q.y); float leak=gap*exp(-max(flap(f),0.)/(E.w*.02+T.y*.09));
+
+  /* The wax: what stays on the pocket, and what the flap carries. In a loop, because a graphics card takes twice as long to build two copies. */
+  float half_=T.w>0.?1.:0.; vec2 below=q-vec2(0.,S.x+T.w*2.),above=f-vec2(0.,S.x-T.w*3.); above=vec2(above.x*(1.+.05*pull),(above.y+S.y*.05*pull)/(1.+.1*pull));
+  vec4 kept=vec4(0.),taken=vec4(0.); for(int i=0;i<2;i++){bool low=i==0; if(low&&T.w<=0.)continue; vec4 k=seal(low?below:above,low?-1.:half_,S.y,light); if(low)kept=k; else taken=k;}
 
   /* the shadow below everything */
   vec2 rest=min(p,R/K-p); float under=smoothstep(46.,-30.,body(q-vec2(0.,20.)))*smoothstep(0.,E.x,min(rest.x,rest.y)); o=vec4(0.,0.,0.,under*.55);
@@ -182,16 +186,15 @@ void main(){
       k+=PAPER*2.1*exp(-abs(dp+.6)*1.7)*light*.8; k*=1.-shadow; k+=LINING*leak*.5; o=mix(o,vec4(k,1.),ap);}
     /* light on the outer edge of the paper */
     o.rgb+=PAPER*1.6*exp(-abs(body(q)+.7)*1.6)*light*.55*max(as,ap);
-    if(T.w>0.){vec2 at=q-vec2(0.,S.x+T.w*2.); vec4 k=seal(at,-1.,S.y,light); float dark=smoothstep(1.25,.8,length(at-vec2(2.,5.))/S.y)*.5*step(0.,-broken((at*vec2(1.,-1.))/S.y)); o.rgb*=1.-dark*b; o=mix(o,vec4(k.rgb,1.),k.a);}
+    if(T.w>0.){float dark=smoothstep(1.25,.8,length(below-vec2(2.,5.))/S.y)*.5*step(0.,-broken((below*vec2(1.,-1.))/S.y)); o.rgb*=1.-dark*b; o=mix(o,vec4(kept.rgb,1.),kept.a);}
   }
 
   /* the flap, from outside */
   if(outside&&v>-2.&&t>0.){float d=flap(f); float a=cover(d); if(a>0.){
     vec3 N=vec3(0.,-.035-slope*.9-s*.55,1.); vec3 k=PAPER*1.1*lit(f,N,1.)*light*mix(1.06,.93,smoothstep(0.,F.x,f.y));
     k+=PAPER*2.3*exp(-abs(d+.6)*1.7)*light; o=mix(o,vec4(k,1.),a);}
-    float half_=T.w>0.?1.:0.; vec2 at=f-vec2(0.,S.x-T.w*3.); at=vec2(at.x*(1.+.05*pull),(at.y+S.y*.05*pull)/(1.+.1*pull));
-    float dark=smoothstep(1.3,.82,length(at-vec2(2.,6.))/S.y)*.5*smoothstep(.2,.7,T.z)*(half_>0.?step(0.,broken(at*vec2(1.,-1.)/S.y)):1.); o.rgb*=1.-dark*o.a;
-    vec4 k=seal(at,half_,S.y,light); o=mix(o,vec4(k.rgb,1.),k.a);}
+    float dark=smoothstep(1.3,.82,length(above-vec2(2.,6.))/S.y)*.5*smoothstep(.2,.7,T.z)*(half_>0.?step(0.,broken(above*vec2(1.,-1.)/S.y)):1.); o.rgb*=1.-dark*o.a;
+    o=mix(o,vec4(taken.rgb,1.),taken.a);}
 
   o.rgb+=(hash(gl_FragCoord.xy)-.5)/255.*1.6*o.a;
   gl_FragColor=vec4(pow(max(o.rgb,0.),vec3(1.))*o.a,o.a);
@@ -201,7 +204,7 @@ let paper: HTMLCanvasElement | undefined;
 /** Fibres: grain, and short threads pressed into it. The right edge continues on the left. */
 function fibres(size: number): HTMLCanvasElement {
   const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });
-  const flat = canvas.getContext('2d')!;
+  const flat = canvas.getContext('2d', { willReadFrequently: true })!;
   // The same paper on every visit.
   let seed = 20441222;
   const random = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
@@ -235,7 +238,6 @@ function fibres(size: number): HTMLCanvasElement {
 export interface Painter {
   /** `calm` is for a picture that stays: every pixel of a sharp screen. While something moves, fewer are enough. */
   paint(shape: Shape, pose: Pose, seed: number, calm: boolean): void;
-  free(): void;
 }
 
 /** Most pixels that are painted for one frame of a movement, and for a picture that stays. */
@@ -257,10 +259,45 @@ function keepUp(): void {
   power = Math.max(0.1, power * 0.5);
 }
 
-/** Null where the browser has no WebGL. The page then shows plain panels instead. */
-export function painter(canvas: HTMLCanvasElement): Painter | null {
-  const gl = canvas.getContext('webgl', { antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: true });
-  if (!gl) return null;
+/**
+ * Calls `ready` when it can paint, and with null where the browser has no WebGL: the page then shows plain panels.
+ * On a first visit a graphics card needs up to a second to build the picture. The page does not wait for that, and its words
+ * come first. Returns what gives everything back.
+ */
+export function painter(canvas: HTMLCanvasElement, ready: (painter: Painter | null) => void): () => void {
+  let gl: WebGLRenderingContext | null = null;
+  let timer: ReturnType<typeof setTimeout>;
+  const frame = requestAnimationFrame(() => {
+    // The card also draws the page. Asked too early, it builds the envelope first and leaves the window empty.
+    timer = setTimeout(() => {
+      gl = canvas.getContext('webgl', { antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: true });
+      if (!gl) return ready(null);
+      const program = build(gl);
+      const built = gl.getExtension('KHR_parallel_shader_compile');
+      const look = () => {
+        if (built && !gl!.isContextLost() && !gl!.getProgramParameter(program, built.COMPLETION_STATUS_KHR)) timer = setTimeout(look, 12);
+        else ready(gl!.getProgramParameter(program, gl!.LINK_STATUS) ? equip(canvas, gl!, program) : null);
+      };
+      look();
+    }, 40);
+  });
+  return () => {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  };
+}
+
+/** For a page that shows an envelope only after a click: the card builds the picture now, and has it when it is needed. */
+export function warm(): () => void {
+  const free = painter(document.createElement('canvas'), (brush) => {
+    brush?.paint(fit(64, 48, 0), SHUT, 0, true);
+    setTimeout(free, 1000);
+  });
+  return free;
+}
+
+function build(gl: WebGLRenderingContext): WebGLProgram {
   // Without a graphics card the processor paints every pixel.
   const card = gl.getExtension('WEBGL_debug_renderer_info');
   if (card && /swiftshader|llvmpipe|software|basic render/i.test(String(gl.getParameter(card.UNMASKED_RENDERER_WEBGL)))) power = Math.min(power, 0.12);
@@ -274,7 +311,10 @@ export function painter(canvas: HTMLCanvasElement): Painter | null {
   }
   gl.bindAttribLocation(program, 0, 'a');
   gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+  return program;
+}
+
+function equip(canvas: HTMLCanvasElement, gl: WebGLRenderingContext, program: WebGLProgram): Painter {
   gl.useProgram(program);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -310,6 +350,5 @@ export function painter(canvas: HTMLCanvasElement): Painter | null {
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
-    free: () => gl.getExtension('WEBGL_lose_context')?.loseContext(),
   };
 }

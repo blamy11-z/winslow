@@ -1,12 +1,12 @@
 <script lang="ts">
   // A small shut envelope, for places where several of them stand. The large one that opens is `Cover.svelte`.
-  import { shutEnvelope } from '../lib/art.ts';
+  import { shutEnvelope } from '../lib/art.svelte.ts';
 
   let { id, title = '', line = '' }: { id: number; title?: string; line?: string } = $props();
   const picture = $derived(shutEnvelope(id, 1.44));
 </script>
 
-<span class={['envelope', { plain: !picture }]} style:background-image={picture}>
+<span class={['envelope', { plain: picture === null }]} style:background-image={picture}>
   <b dir="auto" class={{ long: title.length > 26, longer: title.length > 48 }}>{title}</b>
   {#if line}<small>{line}</small>{/if}
 </span>

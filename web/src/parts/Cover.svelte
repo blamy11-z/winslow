@@ -28,8 +28,10 @@
     room?: number;
     /** And that height, in pixels. */
     tall?: number;
+    /** Given back: there is something to see. */
+    drawn?: boolean;
   }
-  let { id, pose = SHUT, head = 72, flap, left, right, pocket, sheet, onpull, high, crown = false, above = $bindable(0), more = 0, room = $bindable(0.2), tall = $bindable(0) }: Props = $props();
+  let { id, pose = SHUT, head = 72, flap, left, right, pocket, sheet, onpull, high, crown = false, above = $bindable(0), more = 0, room = $bindable(0.2), tall = $bindable(0), drawn = $bindable(false) }: Props = $props();
 
   let size = $state<{ width: number; height: number }>();
   const standing = $derived(size && fit(size.width, size.height, head, more, high));
@@ -56,15 +58,26 @@
   });
   onMount(() => {
     measure();
-    brush = painter(canvas!);
     const watch = new ResizeObserver(measure);
     watch.observe(box!);
+    // An envelope far down the page is made when somebody comes near it.
+    let free = () => {};
+    const near = new IntersectionObserver(([seen]) => {
+      if (!seen!.isIntersecting) return;
+      near.disconnect();
+      free = painter(canvas!, (made) => {
+        brush = made;
+        drawn = true;
+      });
+    }, { rootMargin: '120% 0px' });
+    near.observe(box!);
     const lost = () => (brush = null);
     canvas!.addEventListener('webglcontextlost', lost);
     return () => {
       watch.disconnect();
+      near.disconnect();
       canvas?.removeEventListener('webglcontextlost', lost);
-      brush?.free();
+      free();
       cancelAnimationFrame(swing);
       clearTimeout(rest);
     };
@@ -143,7 +156,7 @@
   );
 </script>
 
-<div class={['cover', { plain: brush === null, bare: brush === undefined }]} bind:this={box} style={vars}>
+<div class={['cover', { plain: brush === null }]} bind:this={box} style={vars}>
   <canvas bind:this={canvas} style:top="{-over}px" style:height="calc(100% + {more + over}px)" aria-hidden="true"></canvas>
   {#if brush === null}
     <div class="panels" aria-hidden="true">
@@ -158,7 +171,7 @@
     </div>
   {/if}
   {#if shape}
-    {#if sheet}<div class={['mouth', { in: pose.out < 0.001 }]}><div class="sheet" bind:clientHeight={written}>{@render sheet()}</div></div>{/if}
+    {#if sheet}<div class={['mouth', { in: pose.out < 0.001, early: brush === undefined }]}><div class="sheet" bind:clientHeight={written}>{@render sheet()}</div></div>{/if}
     {#if left}<div class="side left">{@render left()}</div>{/if}
     {#if right}<div class="side right">{@render right()}</div>{/if}
     {#if pocket}<div class="pocket">{@render pocket()}</div>{/if}
@@ -174,6 +187,8 @@
   .eye, .mouth { position: absolute; inset: 0; pointer-events: none; }
   .mouth { inset: 0 0 auto; height: calc(var(--top) + var(--h)); }
   .in { visibility: hidden; }
+  /* Ink without its paper. The keyboard still finds what is written there. */
+  .early { opacity: 0; }
   .eye { perspective: var(--eye); perspective-origin: 50% calc(var(--top) + var(--h) * 0.46); }
   .flap { position: absolute; left: var(--left); top: var(--top); width: var(--w); height: var(--tip); transform-origin: 50% 0; transform: rotateX(var(--turn)) translateZ(var(--bow)); backface-visibility: hidden; }
   .flap > :global(*) { pointer-events: auto; }

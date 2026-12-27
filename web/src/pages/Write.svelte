@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { online } from 'svelte/reactivity/window';
+  import { warm } from '../lib/cover.ts';
   import { longDay, usd, when } from '../lib/format.ts';
   import { dropDraft, saveDraft, savedDraft } from '../lib/draft.ts';
   import { sealLetter } from '../lib/letters.ts';
@@ -49,6 +50,7 @@
   let gift = $state<number | null>(reason?.gift ?? null);
   let money = $state(Boolean(reason?.gift));
   let here = true;
+  onMount(warm);
   onDestroy(() => {
     here = false;
     clearInterval(ticking);
