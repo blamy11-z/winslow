@@ -32,7 +32,7 @@ export function shutEnvelope(id: number, ratio: number): string | null {
   begun.add(key);
   const w = ratio > 2 ? 1100 : 640;
   const h = w / ratio;
-  brush.paint({ width: w, height: h, left: 0, top: 0, w, h, tip: h * 0.62, shoulder: 0, base: h * 0.985, seal: h * (ratio > 2 ? 0.125 : 0.105), sheet: w * 0.6, eye: w * 1.7, high: 0 }, SHUT, kind, true);
+  brush.paint({ width: w, height: h, left: 0, top: 0, w, h, tip: h * 0.62, shoulder: 0, base: h * 0.985, seal: h * (ratio > 2 ? 0.125 : 0.105), sheet: w * 0.6, eye: w * 1.7, high: 0, fold: 0 }, SHUT, kind, true);
   image(easel, (made) => painted.set(key, made));
   return 'none';
 }

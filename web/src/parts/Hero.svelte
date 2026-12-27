@@ -7,10 +7,10 @@
   // The first screen is a letter that is really sealed: Emma's, number 8, shut until 2044. One envelope, one real letter.
   //
   // What it does by itself, in seconds:
-  //   0.0  the letter goes in, the flap comes down, the seal goes on
-  //   4.0  someone tries the seal: a short tug, then with all their strength. The paper bends, the wax holds
-  //   6.5  the answer: too early. The number of its key, and how many keys there are so far
-  //  11.0  it waits again, and the clock at its side counts every second
+  //   0.0  the words, and a shut envelope around them. The seal goes on
+  //   3.0  someone tries the seal: a short tug, then with all their strength. The paper bends, the wax holds
+  //   5.5  the answer: too early. The number of its key, and how many keys there are so far
+  //  10.0  it waits again, and the clock at its side counts every second
   // Scrolling lets the years pass, and then it opens by itself. A hand can pull the seal at any time, and then the
   // public clock itself is asked for the key.
   import { flushSync, onMount } from 'svelte';
@@ -41,14 +41,14 @@
   };
   const between = (from: number, to: number) => ease((told - from) / (to - from));
 
-  // On arrival the letter is put in, the flap comes down and the seal goes on. In seconds.
-  const ARRIVAL = 2.5;
+  // On arrival the seal goes on. In seconds.
+  const ARRIVAL = 1.2;
   /** The envelope moves down while the sheet comes out, so that all of it can be read. */
   let room = $state(0.2);
   /** Then somebody tries to open it. */
-  const TRIED = 4;
-  const ANSWERED = 6.45;
-  const TOLD = 11;
+  const TRIED = 3;
+  const ANSWERED = 5.45;
+  const TOLD = 10;
   let since = $state(watched || still ? TOLD : 0);
   /** Before the envelope can be seen nothing happens to it. */
   let drawn = $state(false);
@@ -63,9 +63,8 @@
     const swing = fall > 0.8 ? 0 : strength * Math.exp(-fall * 7) * Math.cos(fall * 25);
     return swing < 0 ? swing * -0.25 : swing;
   }
-  const part = (from: number, to: number) => ease((since - from) / (to - from));
   const pose = $derived.by((): Pose => {
-    if (since < ARRIVAL) return { ...SHUT, out: 0.62 * (1 - part(0.25, 1.15)), turn: 1 - part(0.75, 1.75), stamp: Math.min(1, Math.max(0, (since - 1.72) / 0.62)) };
+    if (since < ARRIVAL) return { ...SHUT, stamp: Math.min(1, Math.max(0, (since - 0.4) / 0.62)) };
     if (since < TOLD && told < 0.01) return { ...SHUT, bow: tug(TRIED, 0.45, 0) + tug(TRIED + 1, 1, 1.05) };
     if (back) return { ...SHUT, drop: room * between(0.62, 1), out: between(0.6, 1), turn: between(0.16, 0.66), crack: told > 0.1 ? 1 : 0 };
     return { ...SHUT, days: 6 * passed, crack: between(0.48, 0.53), turn: between(0.54, 0.74), out: between(0.71, 0.94), drop: room * between(0.76, 0.95) };

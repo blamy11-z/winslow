@@ -50,6 +50,27 @@
   const shape = $derived(standing && (pose.drop ? lowered(standing, pose.drop) : standing));
   /** What is written ends with an empty margin, and part of that may stay inside. */
   let written = $state(0);
+  let page = $state<HTMLElement>();
+  /** Paper is folded between two lines, never through one, and rather between two paragraphs. */
+  const fold = $derived.by(() => {
+    const wish = standing?.fold ?? 0;
+    if (!page || !written) return wish;
+    const top = page.getBoundingClientRect().top;
+    const inner = [...(page.firstElementChild?.children ?? [])];
+    const gaps: { y: number; off: number }[] = [];
+    const gap = (y: number, worse = 0) => gaps.push({ y, off: Math.abs(y - wish) + worse });
+    let end = NaN;
+    for (const part of inner.length ? inner : [...page.children]) {
+      const box = part.getBoundingClientRect();
+      const { lineHeight, paddingTop } = getComputedStyle(part);
+      if (end) gap((end + box.top - top) / 2);
+      end = box.bottom - top;
+      const line = part.matches('img, .voice') ? 0 : parseFloat(lineHeight);
+      if (line) for (let y = box.top - top + parseFloat(paddingTop) + line; y < end - line / 2; y += line) gap(y, 60);
+    }
+    if (end) gap(end + 16);
+    return gaps.sort((a, b) => a.off - b.off)[0]?.y ?? wish;
+  });
   $effect(() => {
     if (!standing) return;
     tall = standing.h;
@@ -91,7 +112,7 @@
   $effect(() => {
     const [now, used] = [{ ...pose, bow: bend }, brush];
     if (!used || !shape) return;
-    const form = { ...shape, top: shape.top + over, high: shape.high + over, height: shape.height + over };
+    const form = { ...shape, fold, top: shape.top + over, high: shape.high + over, height: shape.height + over };
     used.paint(form, now, id, false);
     clearTimeout(rest);
     rest = setTimeout(() => used.paint(form, now, id, true), 160);
@@ -157,7 +178,7 @@
 </script>
 
 <div class={['cover', { plain: brush === null }]} bind:this={box} style={vars}>
-  <canvas bind:this={canvas} style:top="{-over}px" style:height="calc(100% + {more + over}px)" aria-hidden="true"></canvas>
+  <canvas bind:this={canvas} class={{ bare: !brush }} style:top="{-over}px" style:height="calc(100% + {more + over}px)" aria-hidden="true"></canvas>
   {#if brush === null}
     <div class="panels" aria-hidden="true">
       {#if pose.turn > 0.5}<i class="up"></i>{/if}
@@ -171,7 +192,7 @@
     </div>
   {/if}
   {#if shape}
-    {#if sheet}<div class={['mouth', { in: pose.out < 0.001, early: brush === undefined }]}><div class="sheet" bind:clientHeight={written}>{@render sheet()}</div></div>{/if}
+    {#if sheet}<div class={['mouth', { in: pose.out < 0.001, early: brush === undefined }]}><div class="sheet" bind:this={page} bind:clientHeight={written}>{@render sheet()}</div></div>{/if}
     {#if left}<div class="side left">{@render left()}</div>{/if}
     {#if right}<div class="side right">{@render right()}</div>{/if}
     {#if pocket}<div class="pocket">{@render pocket()}</div>{/if}
@@ -183,7 +204,9 @@
 
 <style>
   .cover { position: relative; width: 100%; height: 100%; }
-  canvas { position: absolute; left: 0; width: 100%; pointer-events: none; }
+  /* The words are there first, and the paper comes up around them. */
+  canvas { position: absolute; left: 0; width: 100%; pointer-events: none; transition: opacity 0.45s; }
+  .bare { opacity: 0; }
   .eye, .mouth { position: absolute; inset: 0; pointer-events: none; }
   .mouth { inset: 0 0 auto; height: calc(var(--top) + var(--h)); }
   .in { visibility: hidden; }

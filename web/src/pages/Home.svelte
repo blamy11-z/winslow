@@ -50,7 +50,7 @@
   <section class="wrap">
     <div class="head">
       <h2>These wait in public. Yours can wait in private.</h2>
-      <p class="muted">Everyone can read these letters once their day comes. A private one opens only for the person you give the link to. We made these up as examples, and we cannot open them early either. <a href="#/everyone">See all open letters</a></p>
+      <p class="muted">Everyone can read these letters once their day comes. A private one opens only for the person you give the link to. We wrote these as examples, and even we cannot open the envelopes early. <a href="#/everyone">See all open letters</a></p>
     </div>
     <Drawer letters={some} />
     {#if opened.length >= 3}

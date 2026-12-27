@@ -59,8 +59,8 @@ export async function recordVoice(ended: () => void): Promise<{ stop: () => Prom
   };
 }
 
-const SAFE = /^(image\/(webp|jpeg|png)|audio\/(webm|mp4|ogg))$/;
+export const SAFE_MEDIA = /^(image\/(webp|jpeg|png)|audio\/(webm|mp4|ogg))$/;
 
 /** An address for a picture or a recording. Letters come from strangers, so anything that is not one of these is ignored. */
 export const mediaUrl = (media: Picture | undefined): string =>
-  media && SAFE.test(media.type) ? URL.createObjectURL(new Blob([new Uint8Array(media.bytes)], { type: media.type })) : '';
+  media && SAFE_MEDIA.test(media.type) ? URL.createObjectURL(new Blob([new Uint8Array(media.bytes)], { type: media.type })) : '';

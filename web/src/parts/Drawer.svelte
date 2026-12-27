@@ -67,4 +67,5 @@
     .on { display: none; }
     .off { display: inline; }
   }
+  @media (max-width: 380px) { a { padding-inline: 13px; gap: 9px; } b { font-size: 15px; letter-spacing: -0.025em; } }
 </style>

@@ -20,6 +20,8 @@ export interface Shape {
   eye: number;
   /** Where the upper edge of the sheet is once it is out. */
   high: number;
+  /** Where the sheet was folded, from its upper edge. */
+  fold: number;
 }
 
 export interface Pose {
@@ -62,6 +64,7 @@ export function fit(width: number, height: number, head: number, more = 0, high 
     sheet: narrow ? w - 34 : Math.min(780, w * (w < 900 ? 0.7 : 0.56)),
     eye: Math.max(w, h) * 1.7,
     high,
+    fold: h * 0.28,
   };
 }
 
@@ -171,7 +174,7 @@ void main(){
   /* the sheet, folded once */
   if(Q.x>0.){vec2 m=vec2(q.x,p.y-Q.y); vec2 r=abs(m-vec2(0.,Q.w*.5))-vec2(Q.z,Q.w)*.5+3.; float d=length(max(r,0.))+min(max(r.x,r.y),0.)-3.;
     float shade=smoothstep(26.,-2.,d-2.)*.5; o=mix(o,vec4(0.,0.,0.,1.),shade*cover(-d)*step(0.,q.y)*b);
-    float a=cover(d)*(q.y<E.w*.4?1.:b); if(a>0.){float every=E.w*.56,fold=(mod(m.y+every*.5,every)-every*.5)/3.; float crease=exp(-fold*fold)*step(every*.5,m.y);
+    float a=cover(d)*(q.y<E.w*.4?1.:b); if(a>0.){float fold=(m.y-Q.x)/3.; float crease=exp(-fold*fold);
       vec3 N=vec3(0.,.24*crease*sign(fold),1.); vec3 k=SHEET*lit(m,N,.62)*mix(.8,1.,clamp(light,0.,1.))*mix(1.,.97,crease);
       k*=1.-.42*exp(-max(min(ds,dp),0.)/(E.w*.05))*smoothstep(-E.w*.05,E.w*.03,q.y); o=mix(o,vec4(k,1.),a);}}
 
@@ -297,9 +300,11 @@ export function warm(): () => void {
   return free;
 }
 
+let asked = false;
 function build(gl: WebGLRenderingContext): WebGLProgram {
-  // Without a graphics card the processor paints every pixel.
-  const card = gl.getExtension('WEBGL_debug_renderer_info');
+  // Without a graphics card the processor paints every pixel. The question holds the page, so it is asked once.
+  const card = !asked && gl.getExtension('WEBGL_debug_renderer_info');
+  asked = true;
   if (card && /swiftshader|llvmpipe|software|basic render/i.test(String(gl.getParameter(card.UNMASKED_RENDERER_WEBGL)))) power = Math.min(power, 0.12);
   const program = gl.createProgram()!;
   for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {
@@ -343,7 +348,7 @@ function equip(canvas: HTMLCanvasElement, gl: WebGLRenderingContext, program: We
       gl.uniform4f(F!, shape.tip, shape.shoulder, h * POCKET, shape.base);
       gl.uniform3f(S!, shape.tip - shape.seal * 0.2, shape.seal, (seed % 7) * 3.7 + 1.3);
       gl.uniform4f(T!, pose.turn * Math.PI, pose.bow, pose.stamp, pose.crack);
-      gl.uniform4f(Q!, pose.out > 0.001 ? 1 : 0, sheetTop(shape, pose.out), shape.sheet, Math.max(h * 1.25, top + h * 0.8 - shape.high));
+      gl.uniform4f(Q!, pose.out > 0.001 ? shape.fold : 0, sheetTop(shape, pose.out), shape.sheet, Math.max(h * 1.25, top + h * 0.8 - shape.high));
       gl.uniform1f(P!, shape.eye);
       gl.uniform1f(D!, pose.days);
       gl.clearColor(0, 0, 0, 0);

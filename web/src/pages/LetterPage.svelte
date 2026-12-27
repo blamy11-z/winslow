@@ -3,6 +3,7 @@
   import { SHUT } from '../lib/cover.ts';
   import { calendarFile, download } from '../lib/calendar.ts';
   import { signatureOf } from '../lib/clock.ts';
+  import { letterFile } from '../lib/copy-home.ts';
   import { LetterError, trouble } from '../lib/errors.ts';
   import { left, longDay, usd, when } from '../lib/format.ts';
   import { explorer, giveBack, giveMoney, isKept, keepSignature, openLetter, outsideOf, readLetter, takeMoney, type Letter } from '../lib/letters.ts';
@@ -150,6 +151,11 @@
   const inside = $derived(letter ? letter.amount : 0);
   /** The name stands on the sheet while it is written, so it is there when it is read. Unless the letter greets by itself. */
   const greeting = $derived(letter?.everyone || !outside?.to || /^\s*(dear|hi|hey|hello)\b/i.test(content?.text ?? '') ? '' : `Dear ${outside.to},`);
+  /** The letter stays on the network, but this one is wiped now and then, and people want to have what was written to them. */
+  function takeHome() {
+    const file = letterFile({ id, title, greeting, from: outside?.from ?? '', sealedAt: letter!.sealedAt, opensAt: letter!.opensAt, content: content! });
+    download(`letter-${id}.html`, file, 'text/html');
+  }
   let stage = $state<HTMLElement>();
   /** The button does what a hand on the seal does. */
   const pull = () => stage?.querySelector<HTMLButtonElement>('.wax')?.click();
@@ -183,9 +189,11 @@
                 {#if inside > 0 && !letter.taken}
                   <p class="big num">{usd(inside)}</p>
                   <p>{letter.gifts > 1 ? 'Put in over time.' : 'It was sealed inside with the letter.'} Play money.</p>
-                  <div class="acts"><button type="button" class="btn" disabled={Boolean(working)} onclick={() => act('take', () => takeMoney(id, link), `${usd(inside)} is in your wallet.`)}>{working === 'take' ? 'Taking it out…' : 'Take it out'}</button></div>
-                {:else if letter.taken}<p>The money that was inside has been taken out.</p>{/if}
-                {#if !letter.amount}{@render signature()}{/if}
+                  <div class="acts"><button type="button" class="btn" disabled={Boolean(working)} onclick={() => act('take', () => takeMoney(id, link), `${usd(inside)} is in your wallet.`)}>{working === 'take' ? 'Taking it out…' : 'Take it out'}</button><button type="button" class="btn quiet" onclick={takeHome}>Save a copy</button></div>
+                {:else}
+                  <p class="after">{letter.taken ? 'The money that was inside has been taken out.' : content.photo || content.voice ? `Keep it. The copy is one file, with the ${[content.photo && 'photo', content.voice && 'voice'].filter(Boolean).join(' and the ')} in it.` : 'Keep it. The copy is one file and opens without this site.'}</p>
+                  <button type="button" class="btn" onclick={takeHome}>Save a copy</button>
+                {/if}
               {/if}
             {:else if !link}
               <p class="big">Private.</p>
@@ -222,8 +230,7 @@
       </Cover>
     </div>
 
-    <!-- With money inside the pocket is full, and this stands below the envelope. -->
-    {#if out && letter?.amount}<div class="wrap below">{@render signature()}</div>{/if}
+    {#if out}<div class="wrap below">{@render signature()}</div>{/if}
 
     {#if letter && link && !wrong && !content}
       <div class="wrap facts">
@@ -259,6 +266,8 @@
 
 <style>
   .stage { height: 100svh; min-height: 560px; margin-top: -72px; }
+  /* What can be done now stands right below the broken seal, so that nobody has to scroll for it. */
+  .out :global(.pocket) { align-content: start; padding-top: calc(var(--h) * 0.022); }
   .say { display: grid; justify-items: center; padding-inline: 20px; }
   .say p { max-width: 52ch; color: var(--muted); text-wrap: balance; }
   .say .big { font: 400 calc(var(--h) * 0.094) / 1.05 var(--serif); letter-spacing: -0.035em; color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
@@ -298,6 +307,11 @@
   .lost p { margin-top: 22px; max-width: 46ch; color: var(--muted); }
   .lost .acts { justify-content: flex-start; margin-top: 30px; }
 
+  @media (max-height: 700px) and (min-aspect-ratio: 1) {
+    .out .say .big { font-size: calc(var(--h) * 0.078); }
+    .out .say .big + p { margin-top: 4px; }
+    .out .say .acts { margin-top: 9px; }
+  }
   @media (max-aspect-ratio: 1) {
     .say .big { font-size: min(14vw, calc(var(--h) * 0.074)); }
     .say .wait { min-height: 0; }

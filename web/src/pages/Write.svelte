@@ -233,6 +233,7 @@
       <p class={['hint', { looking }]} role="status" bind:this={hint}>{looking ? 'The last letter you sealed is still on its way. One moment.' : asked ? missing : ''}</p>
       <button class="btn seal" disabled={looking}>{cents ? `Seal it with ${usd(cents)} inside` : 'Seal it'}</button>
       <p class="small muted">Once it is sealed you cannot read it, change it or take it back.</p>
+      {#if choice !== 'minute'}<p class="small muted wiped">This is Stellar’s test network. It is wiped a few times a year, and the letters go with it. Keep a copy of anything that matters.</p>{/if}
     </aside>
   </form>
 
@@ -300,6 +301,8 @@
   .looking { color: var(--ink); }
   .hint:not(:empty) { margin-top: 26px; }
   .seal { width: 100%; max-width: 360px; margin: 34px 0 14px; }
+  aside > .small { max-width: 46ch; }
+  .wiped { margin-top: 10px; }
 
   .sealing { position: absolute; left: 0; right: 0; top: 0; height: 100svh; min-height: 560px; }
   .copy { padding: clamp(26px, 4.4vw, 68px) clamp(22px, 4.6vw, 72px); font: 400 clamp(19px, 1.45vw, 23px) / 1.58 var(--serif); white-space: pre-wrap; overflow-wrap: anywhere; }
