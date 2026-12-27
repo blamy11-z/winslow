@@ -1,17 +1,19 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { online } from 'svelte/reactivity/window';
   import { warm } from '../lib/cover.ts';
   import { longDay, usd, when } from '../lib/format.ts';
-  import { dropDraft, saveDraft, savedDraft } from '../lib/draft.ts';
+  import { desk } from '../lib/desk.svelte.ts';
+  import { dropDraft, saveDraft, saveRest, savedDraft, savedRest } from '../lib/draft.ts';
   import { sealLetter } from '../lib/letters.ts';
   import { LONGEST_VOICE, checkPhoto, mediaUrl, preparePhoto, recordVoice } from '../lib/media.ts';
   import { Motion, OPEN } from '../lib/motion.svelte.ts';
   import { MOMENTS, REASONS, forField, momentOf, type Choice } from '../lib/presets.ts';
-  import { go } from '../lib/router.svelte.ts';
+  import { go, route } from '../lib/router.svelte.ts';
   import { MAX_SEALED, type Picture } from '../lib/sealing.ts';
-  import { LOOK_FOR, board, complain, held, loadBoard, owed, refreshMe, say, time } from '../lib/state.svelte.ts';
+  import { LOOK_FOR, board, complain, held, loadBoard, most, owed, refreshMe, say, time, tooMuch } from '../lib/state.svelte.ts';
   import Cover from '../parts/Cover.svelte';
+  import Dollars from '../parts/Dollars.svelte';
   import Title from '../parts/Title.svelte';
   import Voice from '../parts/Voice.svelte';
 
@@ -27,35 +29,35 @@
   let from = $state(kept.from ?? '');
   let text = $state(kept.text ?? '');
   $effect(() => saveDraft({ to, from, text }));
+  const rest = savedRest();
+  const same = [rest].find((one) => one?.reason === key);
 
-  let choice = $state<Choice>(reason ? (reason.choice ?? 'own') : 'year');
-  let own = $state(forField(reason ? momentOf(reason, opened) : MOMENTS[2]!.at(opened)));
+  let choice = $state<Choice>(same?.choice ?? (reason ? (reason.choice ?? 'own') : 'year'));
+  let own = $state(same?.own ?? forField(reason ? momentOf(reason, opened) : MOMENTS[2]!.at(opened)));
   const opensAt = $derived(choice === 'own' ? new Date(own).getTime() : MOMENTS.find((moment) => moment.choice === choice)!.at(opened));
 
-  let everyone = $state(Boolean(reason?.title));
-  let title = $state(reason?.title ?? '');
+  let everyone = $state(same?.everyone ?? Boolean(reason?.title));
+  let title = $state(same?.title ?? reason?.title ?? '');
 
   const LONGEST_TEXT = 40_000;
   /** Everything has to fit into one transaction. In most alphabets the characters run out first, in Chinese the bytes. */
   const LONGEST_BYTES = MAX_SEALED - 5_000;
   const bytes = $derived(new TextEncoder().encode(text).length);
 
-  let photo = $state<File>();
+  let photo = $state.raw<File | undefined>(rest?.photo);
   const photoUrl = $derived(photo ? URL.createObjectURL(photo) : '');
-  let voice = $state<Picture>();
+  let voice = $state.raw<Picture | undefined>(rest?.voice);
   const voiceUrl = $derived(mediaUrl(voice));
   let recorder = $state<{ stop: () => Promise<Picture> }>();
   let recorded = $state(0);
   let ticking: ReturnType<typeof setInterval>;
-  let gift = $state<number | null>(reason?.gift ?? null);
-  let money = $state(Boolean(reason?.gift));
-  let here = true;
+  let gift = $state<number | null>(same ? same.gift : (reason?.gift ?? null));
+  let money = $state(same?.money ?? Boolean(reason?.gift));
+  $effect(() => saveRest({ reason: key, photo, voice, gift, money, choice, own, everyone, title }));
   onMount(warm);
   onDestroy(() => {
-    here = false;
     clearInterval(ticking);
     void recorder?.stop();
-    motion.stop();
   });
 
   async function choose(input: HTMLInputElement) {
@@ -93,11 +95,13 @@
     ['ledger', 'Writing it to the ledger'],
     ['money', 'Putting the money in'],
   ] as const;
-  let step = $state<(typeof STEPS)[number][0]>();
+  const step = $derived(desk.sealing?.step);
   const at = $derived(STEPS.findIndex(([name]) => name === step));
-  const motion = new Motion(OPEN);
   let room = $state(0.2);
-  const pose = $derived({ ...motion.pose, drop: motion.pose.drop * room });
+  const pose = $derived.by(() => {
+    const now = desk.sealing?.motion.pose ?? OPEN;
+    return { ...now, drop: now.drop * room };
+  });
   /** The network usually needs ten seconds. After twice that something should be said. */
   let slow = $state(false);
   $effect(() => {
@@ -120,7 +124,7 @@
     if (choice === 'own' && opensAt <= Date.now()) return 'Pick a moment in the future.';
     if (everyone && !title.trim()) return 'Give it a title that everyone can see.';
     if (everyone && new TextEncoder().encode(title.trim()).length > 80) return 'Give it a shorter title.';
-    if (cents < 0 || cents > 50_000) return 'You can put in up to $500 of play money.';
+    if (cents > most()) return tooMuch();
     return '';
   });
   let asked = $state(false);
@@ -130,10 +134,10 @@
     asked = true;
     if (step || looking) return;
     if (missing) return hint?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    step = 'wallet';
+    const motion = new Motion(OPEN);
+    desk.sealing = { address, to: to.trim(), from: from.trim(), text: text.slice(0, 420), opensAt: choice === 'minute' ? null : opensAt, motion, step: 'wallet' };
     // The button is often far down the page, and what happens now is shown at the top.
     scrollTo({ top: 0, behavior: 'instant' });
-    motion.pose = OPEN;
     const shut = motion.close();
     try {
       const used = bytes + (voice?.bytes.length ?? 0);
@@ -146,25 +150,31 @@
           gift: cents,
           title: everyone ? title.trim() : undefined,
         },
-        (now) => (step = now),
+        (now) => { if (desk.sealing) desk.sealing.step = now; },
       );
       await shut;
       await motion.seal();
-      text = to = from = '';
-      dropDraft();
       void loadBoard();
       void refreshMe();
-      if (made.unpaid?.code === 'Lost') say(`The letter is sealed. The connection broke before we heard whether its ${usd(cents)} went in. Reload this page to see.`, { bad: true });
+      // Whoever went to another page meanwhile is not pulled away from it, but is told where the letter is.
+      const page = `l/${made.id}/${made.link}`;
+      const here = route.page === 'write';
+      const away = here ? {} : { page };
+      if (made.unpaid?.code === 'Lost') say(`The letter is sealed. The connection broke before we heard whether its ${usd(cents)} went in. Reload its page to see.`, { bad: true, ...away });
       else if (made.unpaid) {
         Object.assign(owed, { id: made.id, cents });
-        say(`The letter is sealed, but its ${usd(cents)} did not go in. ${made.unpaid.message}`, { bad: true });
-      } else say('Sealed. Nobody can open it now, and that includes you.', { hash: made.hash });
-      if (here) go(`l/${made.id}/${made.link}`);
+        say(`The letter is sealed, but its ${usd(cents)} did not go in. ${made.unpaid.message}`, { bad: true, ...away });
+      } else if (here) say('Sealed. Nobody can open it now, and that includes you.', { hash: made.hash });
+      else say('Your letter is sealed, and its link is ready.', { page });
+      if (here) go(page);
+      desk.sealing = undefined;
+      await tick();
+      dropDraft();
     } catch (error) {
       complain(error);
       await shut;
+      desk.sealing = undefined;
     }
-    step = undefined;
   }
 
   const address = $derived(everyone && title.trim() ? title.trim() : to.trim() ? `For ${to.trim()}` : 'Your letter');
@@ -190,8 +200,8 @@
           {/if}
           {#if money && !everyone}
             <div class="line gift">
-              <label><span class="dollar">$</span><input type="number" bind:value={gift} min="0" max="500" step="0.01" inputmode="decimal" placeholder="50" aria-label="Money in the letter, in dollars" /></label>
-              <span class="small">Play money. Whoever opens the letter can take it, and only then.</span>
+              <Dollars bind:value={gift} placeholder="50" label="Money in the letter, in dollars" over={cents > most()} />
+              <span class={['small', { much: cents > most() }]} role="status">{cents > most() ? tooMuch() : `Play money, up to ${usd(most())}. Only whoever opens the letter can take it.`}</span>
               <button type="button" class="link small" onclick={() => { money = false; gift = null; }}>Take it out</button>
             </div>
           {/if}
@@ -202,7 +212,7 @@
       <div class="tools">
         <label class="btn quiet slim">{photo ? 'Change the photo' : 'Add a photo'}<input class="sr" type="file" accept="image/*" onchange={(e) => void choose(e.currentTarget)} /></label>
         <button type="button" class={['btn slim', { quiet: !recorder }]} onclick={record}>{recorder ? 'Stop' : voice ? 'Record again' : 'Record your voice'}</button>
-        {#if !money && !everyone}<button type="button" class="btn quiet slim" onclick={() => { money = true; gift ??= 50; }}>Put money in</button>{/if}
+        {#if !money && !everyone}<button type="button" class="btn quiet slim" onclick={() => { money = true; gift ??= Math.min(5000, most()) / 100; }}>Put money in</button>{/if}
       </div>
     </div>
 
@@ -231,21 +241,22 @@
       </fieldset>
 
       <p class={['hint', { looking }]} role="status" bind:this={hint}>{looking ? 'The last letter you sealed is still on its way. One moment.' : asked ? missing : ''}</p>
-      <button class="btn seal" disabled={looking}>{cents ? `Seal it with ${usd(cents)} inside` : 'Seal it'}</button>
+      <button class="btn seal" disabled={looking}>{cents && cents <= most() ? `Seal it with ${usd(cents)} inside` : 'Seal it'}</button>
       <p class="small muted">Once it is sealed you cannot read it, change it or take it back.</p>
       {#if choice !== 'minute'}<p class="small muted wiped">This is Stellar’s test network. It is wiped a few times a year, and the letters go with it. Keep a copy of anything that matters.</p>{/if}
     </aside>
   </form>
 
-  {#if step}
+  {#if desk.sealing}
+    {const letter = $derived(desk.sealing)}
     <div class="sealing">
       <Cover id={board.count} {pose} high={84} bind:room>
-        {#snippet flap()}<Title text={address} from={from.trim()} />{/snippet}
-        {#snippet sheet()}<div class="copy">{#if to.trim()}<p dir="auto" class="hello">Dear {to.trim()},</p>{/if}<div dir="auto">{text.slice(0, 420)}</div></div>{/snippet}
+        {#snippet flap()}<Title text={letter.address} from={letter.from} />{/snippet}
+        {#snippet sheet()}<div class="copy">{#if letter.to}<p dir="auto" class="hello">Dear {letter.to},</p>{/if}<div dir="auto">{letter.text}</div></div>{/snippet}
         {#snippet pocket()}
           <div class="steps" role="status">
             <p class="now">{STEPS[at]?.[1]}…</p>
-            <p>{!online.current ? 'No connection right now. We keep trying.' : slow ? 'The network is slow today. Keep this page open.' : `It opens ${choice === 'minute' ? 'in one minute' : `on ${longDay(opensAt)}`}.`}</p>
+            <p>{!online.current ? 'No connection right now. We keep trying.' : slow ? 'The network is slow today. Keep this page open.' : `It opens ${letter.opensAt === null ? 'in one minute' : `on ${longDay(letter.opensAt)}`}.`}</p>
           </div>
         {/snippet}
       </Cover>
@@ -259,14 +270,14 @@
   .busy { visibility: hidden; }
 
   /* On the paper everything is ink: the buttons and lines take their colors from here. */
-  .paper { --ink: var(--dark); --muted: var(--faded); --line: rgb(36 28 22 / 0.14); --line-strong: rgb(36 28 22 / 0.34); display: flex; flex-direction: column; min-height: min(780px, calc(100svh - 150px)); padding: clamp(24px, 3.6vw, 62px); border-radius: 4px; background: var(--grain), linear-gradient(#efe4d0, #e5d9c3); color: var(--ink); box-shadow: 0 40px 80px -40px #000; }
+  .paper { --ink: var(--dark); --muted: var(--faded); --stop: #9c2b16; --line: rgb(36 28 22 / 0.14); --line-strong: rgb(36 28 22 / 0.34); display: flex; flex-direction: column; min-height: min(780px, calc(100svh - 150px)); padding: clamp(24px, 3.6vw, 62px); border-radius: 4px; background: var(--grain), linear-gradient(#efe4d0, #e5d9c3); color: var(--ink); box-shadow: 0 40px 80px -40px #000; }
   .dear { display: flex; align-items: baseline; gap: 0.28em; font: 400 clamp(32px, 3.5vw, 52px) / 1.2 var(--serif); letter-spacing: -0.03em; }
-  .dear input { flex: 1; min-width: 0; min-height: 44px; padding: 0 0 4px; border: 0; border-bottom: 1px solid transparent; border-radius: 0; background: none; outline: none; font: inherit; letter-spacing: inherit; }
+  .dear input { flex: 1; min-width: 0; min-height: 44px; padding: 0 0 4px; border: 0; border-bottom: 1px solid transparent; border-radius: 0; background: none; outline: none; font: inherit; line-height: 1.4; letter-spacing: inherit; }
   .dear input:is(:focus, :hover, :placeholder-shown) { border-color: var(--line-strong); }
   textarea { flex: 1; min-height: 240px; margin-top: 26px; padding: 0; border: 0; background: none; outline: none; resize: none; font: 400 clamp(20px, 1.55vw, 25px) / 1.52 var(--serif); letter-spacing: -0.008em; field-sizing: content; }
   .paper ::placeholder { color: var(--muted); opacity: 0.72; }
   .from { display: flex; align-items: baseline; gap: 12px; margin-top: 26px; color: var(--muted); }
-  .from input { flex: 0 1 300px; min-width: 0; min-height: 44px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line-strong); border-radius: 0; background: none; outline: none; color: var(--ink); font: 400 21px / 1.2 var(--serif); }
+  .from input { flex: 0 1 300px; min-width: 0; min-height: 44px; padding: 6px 0; border: 0; border-bottom: 1px solid var(--line-strong); border-radius: 0; background: none; outline: none; color: var(--ink); font: 400 21px / 1.45 var(--serif); }
   .from input:focus { border-color: var(--ink); }
   .paper :focus-visible { outline-color: var(--ink); }
 
@@ -277,10 +288,8 @@
   .line .link, .photo .link { white-space: nowrap; margin-left: auto; }
   .photo .link { margin-left: 0; }
   .gift { color: var(--muted); }
-  .gift label { display: flex; align-items: baseline; border-bottom: 1px solid var(--line-strong); font: 400 36px / 1.3 var(--serif); letter-spacing: -0.03em; color: var(--ink); }
-  .gift label:focus-within { border-color: var(--ink); }
-  .gift input { width: 3.4ch; border: 0; background: none; outline: none; appearance: textfield; }
-  .gift input::-webkit-inner-spin-button { display: none; }
+  .gift :global(label) { flex: none; font: 400 36px / 1.3 var(--serif); letter-spacing: -0.03em; color: var(--ink); }
+  .much { color: var(--stop); font-weight: 500; }
   .tools { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; padding-top: 24px; border-top: 1px solid var(--line); }
   .tools .btn:not(.quiet) { background: var(--ink); color: var(--cream); }
   .tools label:focus-within { outline: 2px solid var(--ink); outline-offset: 3px; }

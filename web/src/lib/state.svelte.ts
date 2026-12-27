@@ -37,12 +37,13 @@ class Read {
 export const read = new Read();
 
 /** The words stay while it fades out, so `on` says whether it is there. */
-export const note = $state({ on: false, text: '', bad: false, link: '' });
+export const note = $state({ on: false, text: '', bad: false, link: '', page: '' });
 let hide: ReturnType<typeof setTimeout>;
-export function say(text: string, { bad = false, hash = '' } = {}): void {
-  Object.assign(note, { on: true, text, bad, link: hash ? explorer(hash) : '' });
+/** `page` is a letter to go to, for news that reaches someone on another page. */
+export function say(text: string, { bad = false, hash = '', page = '' } = {}): void {
+  Object.assign(note, { on: true, text, bad, page, link: hash ? explorer(hash) : '' });
   clearTimeout(hide);
-  hide = setTimeout(() => (note.on = false), bad ? 9000 : 6000);
+  hide = setTimeout(() => (note.on = false), page ? 15_000 : bad ? 9000 : 6000);
 }
 export const complain = (error: unknown): void => say(error instanceof Error ? error.message : 'Something went wrong. Please try again.', { bad: true });
 
@@ -91,15 +92,22 @@ export async function pickUp(): Promise<void> {
     }
     dropDraft();
     const there = route.page === 'write';
+    const page = there ? '' : `l/${found.id}/${found.link}`;
     if (found.missing) {
       Object.assign(owed, { id: found.id, cents: found.missing });
-      say(`The letter you were sealing arrived, but its ${usd(found.missing)} did not go in. ${there ? (found.opensAt > Date.now() ? 'You can put it in below.' : '') : 'You can put it in under Yours.'}`.trim(), { bad: true });
-    } else say('The letter you were sealing arrived. It is under Yours.');
+      say(`The letter you were sealing arrived, but its ${usd(found.missing)} did not go in. ${there ? (found.opensAt > Date.now() ? 'You can put it in below.' : '') : 'You can put it in on its page.'}`.trim(), { bad: true, page });
+    } else say('The letter you were sealing arrived. It is under Yours.', { page });
     if (there) go(`l/${found.id}/${found.link}`);
   }
   // Another tab may have been the one that was sealing, and is done.
   held.since = 0;
 }
+
+/** The most that fits into a letter at once, in cents. */
+const LIMIT = 50_000;
+/** What this wallet can put in right now. An empty one is filled again before anything is sent. */
+export const most = (): number => Math.min(LIMIT, me.balance || LIMIT);
+export const tooMuch = (): string => (most() < LIMIT ? `Your test wallet has ${usd(most())} left.` : `The most you can put in is ${usd(LIMIT)}.`);
 
 export async function refreshMe(): Promise<void> {
   me.address = myAddress();

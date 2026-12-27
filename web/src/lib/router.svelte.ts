@@ -15,6 +15,8 @@ addEventListener('hashchange', () => {
 
 export const go = (path: string): void => {
   location.hash = '/' + path;
+  // The event comes a moment later. Until then the page that was left would be shown once more.
+  Object.assign(route, read());
 };
 
 export const linkTo = (path: string): string => `${location.origin}${location.pathname}#/${path}`;

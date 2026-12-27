@@ -13,10 +13,11 @@
   import { printCard } from '../lib/print.ts';
   import { linkTo } from '../lib/router.svelte.ts';
   import type { Content, Outside } from '../lib/sealing.ts';
-  import { board, complain, me, owed, refreshMe, say, time } from '../lib/state.svelte.ts';
+  import { board, complain, me, most, owed, refreshMe, say, time, tooMuch } from '../lib/state.svelte.ts';
   import { keepLetter, keptLetters, markRead } from '../lib/wallet.ts';
   import { copy } from '../parts/copy.ts';
   import Cover from '../parts/Cover.svelte';
+  import Dollars from '../parts/Dollars.svelte';
   import Title from '../parts/Title.svelte';
   import Qr from '../parts/Qr.svelte';
   import Voice from '../parts/Voice.svelte';
@@ -140,9 +141,9 @@
       working = '';
     }
   }
+  const cents = $derived(Math.round((amount ?? 0) * 100));
   async function give() {
-    const cents = Math.round((amount ?? 0) * 100);
-    if (cents <= 0 || cents > 50_000) return complain(new Error('Type an amount between one cent and $500.'));
+    if (cents <= 0 || cents > most()) return complain(new Error(cents <= 0 ? 'Type an amount above zero.' : tooMuch()));
     if (await act('give', () => giveMoney(id, cents), `${usd(cents)} is in the letter.`)) {
       giving = false;
       owed.id = -1;
@@ -240,8 +241,8 @@
           <div>
             <span>Money inside</span>
             {#if giving && !due}
-              <form onsubmit={(e) => { e.preventDefault(); void give(); }}><label>$<input type="number" bind:value={amount} min="0.01" max="500" step="0.01" inputmode="decimal" aria-label="How much to put in, in dollars" /></label><button class="btn slim" disabled={Boolean(working)}>{working === 'give' ? 'Putting it in…' : 'Put it in'}</button></form>
-            {:else}<span><b class="num">{usd(inside)}</b>{#if !due} <button type="button" class="link add" onclick={() => (giving = true)}>{inside ? 'Add more' : 'Add some'}</button>{/if}</span>{/if}
+              <form onsubmit={(e) => { e.preventDefault(); void give(); }}><Dollars bind:value={amount} label="How much to put in, in dollars" over={cents > most()} /><button class="btn slim" disabled={Boolean(working)}>{working === 'give' ? 'Putting it in…' : 'Put it in'}</button><span class={['small', cents > most() ? 'no' : 'muted']} role="status">{cents > most() ? tooMuch() : `Up to ${usd(most())}.`}</span></form>
+            {:else}<span><b class="num">{usd(inside)}</b>{#if !due} <button type="button" class="link add" onclick={() => { giving = true; amount = Math.min(amount ?? 25, most() / 100); }}>{inside ? 'Add more' : 'Add some'}</button>{/if}</span>{/if}
           </div>
         {/if}
         {#if !due}<div><span>On the day</span><button type="button" class="link" onclick={() => download('letter.ics', calendarFile(id, `Open the letter: ${title}`, url, letter!.opensAt), 'text/calendar')}>Put it in a calendar</button></div>{/if}
@@ -294,9 +295,7 @@
   .facts > div > :first-child { display: block; margin-bottom: 4px; font-size: 15px; color: var(--muted); }
   .add { margin-left: 10px; }
   .facts form { display: flex; align-items: center; gap: 12px; }
-  .facts input { width: 4.5em; height: 44px; margin-left: 4px; border: 0; border-bottom: 1px solid var(--line-strong); background: none; outline: none; appearance: textfield; }
-  .facts input:focus { border-color: var(--ink); }
-  .facts input::-webkit-inner-spin-button { display: none; }
+  .facts :global(label input) { height: 44px; }
 
   .keep { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 40px clamp(40px, 6vw, 110px); align-items: center; padding-block: clamp(48px, 7vw, 110px) var(--section); }
   .keep p { margin-top: 20px; max-width: 48ch; }
