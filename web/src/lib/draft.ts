@@ -27,11 +27,9 @@ export function saveDraft(words: Words): void {
 }
 
 /** What does not fit into the storage of a tab. It stays until the page is reloaded, so that going back costs nothing. */
-export interface Rest {
-  /** The reason the letter was started with. The day, the money and the title belong to it. */
-  reason: string;
-  photo: File | undefined;
-  voice: Picture | undefined;
+export const added: { photo?: File | undefined; voice?: Picture | undefined } = {};
+
+export interface Choices {
   gift: number | null;
   money: boolean;
   choice: Choice;
@@ -40,12 +38,12 @@ export interface Rest {
   title: string;
 }
 
-let rest: Rest | undefined;
-export const savedRest = (): Rest | undefined => rest;
-export const saveRest = (now: Rest): void => void (rest = now);
+/** The day, the money and the title, by the reason the letter was started with. */
+export const chosen = new Map<string, Choices>();
 
 export function dropDraft(): void {
-  rest = undefined;
+  added.photo = added.voice = undefined;
+  chosen.clear();
   try {
     sessionStorage.removeItem(DRAFT);
   } catch {

@@ -217,11 +217,11 @@ async function alone<T>(step: () => Promise<T>): Promise<T> {
 
 let ready: string | null = null;
 
-/** Makes or reopens the wallet of this browser, with test money in it. */
-async function setUp(): Promise<Keypair> {
+/** Makes or reopens the wallet of this browser, with test money in it. Before money is spent, an empty one is filled again. */
+async function setUp(spend = 0): Promise<Keypair> {
   const me = openWallet();
-  if (ready === me.publicKey()) return me;
-  await fund(me.publicKey());
+  if (ready !== me.publicKey()) await fund(me.publicKey());
+  else if (!spend) return me;
   if ((await balanceOf(me.publicKey())) === 0) await send(me, dollars('mint_test', who(me.publicKey()), i128(toUnits(WELCOME_DOLLARS * 100))));
   ready = me.publicKey();
   return me;
@@ -248,7 +248,7 @@ export function sealLetter(draft: Draft, step: (now: 'wallet' | 'locks' | 'ledge
   return alone(async () => {
     if (typeof draft.opensAt === 'number' && draft.opensAt <= Date.now()) throw rule(10);
     step('wallet');
-    const me = await setUp();
+    const me = await setUp(draft.gift);
     if (draft.gift > (await balanceOf(me.publicKey()))) throw rule(34);
     step('locks');
     const link = newLink();
@@ -317,7 +317,7 @@ export async function findHeld(): Promise<Arrived[]> {
 
 export const giveMoney = (id: number, cents: number): Promise<Sent> =>
   alone(async () => {
-    const me = await setUp();
+    const me = await setUp(cents);
     return send(me, letters('give', u32(id), who(me.publicKey()), i128(toUnits(cents))));
   });
 

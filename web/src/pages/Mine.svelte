@@ -1,16 +1,20 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+    import { desk } from '../lib/desk.svelte.ts';
   import { usd } from '../lib/format.ts';
   import { readLetters, type Letter } from '../lib/letters.ts';
-  import { complain, me, refreshMe, time } from '../lib/state.svelte.ts';
+  import { complain, held, me, refreshMe, time } from '../lib/state.svelte.ts';
   import { keptLetters } from '../lib/wallet.ts';
   import Letters from '../parts/Letters.svelte';
 
-  const kept = keptLetters();
-  let found = $state<Letter[]>([]);
-  onMount(() => {
+  let kept = $state.raw(keptLetters());
+  let found = $state.raw<Letter[]>([]);
+  /** Once more when a letter that was still being sealed is done. */
+  $effect(() => {
+    if (desk.sealing || held.since < 0) return;
     void refreshMe();
-    readLetters(kept.map((one) => one.id)).then((letters) => (found = letters), complain);
+    const now = keptLetters();
+    kept = now;
+    readLetters(now.map((one) => one.id)).then((letters) => (found = letters), complain);
   });
   const list = $derived(
     kept

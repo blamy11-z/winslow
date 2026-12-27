@@ -326,6 +326,8 @@
     .facts > div { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 56px; border-top: 1px solid var(--line); }
     .facts > div > :first-child { margin: 0; }
     .facts > div > :last-child { text-align: right; }
+    .facts form { flex-wrap: wrap; justify-content: flex-end; gap: 4px 12px; padding-block: 10px; }
+    .facts form .small { flex-basis: 100%; }
     .facts :is(a, .link) { padding-block: 9px; }
   }
 </style>

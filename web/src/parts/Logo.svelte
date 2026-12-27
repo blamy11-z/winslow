@@ -10,5 +10,5 @@
 
 <style>
   /* The sun stands above the name, so the letter itself is lifted onto its line. */
-  svg { flex: none; margin-top: -3px; }
+  svg { flex: none; margin-top: -3px; overflow: visible; }
 </style>

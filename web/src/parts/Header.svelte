@@ -39,4 +39,8 @@
     .name { gap: 8px; }
     .write { padding-inline: 14px; }
   }
+  @media (max-width: 345px) {
+    nav { gap: 10px; font-size: 15px; }
+    .write { padding-inline: 10px; }
+  }
 </style>

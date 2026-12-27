@@ -6,6 +6,9 @@
 
   /** Digits, one point and two digits after it. Six in front are enough to see that it is too much. */
   function tidy(raw: string): string {
+    // Pasted words or powers are no sum. Written the European way, 1.250,50 is still one.
+    if (/[^\d.,$\s-]/.test(raw)) return typed;
+    if (/\.\d{3},/.test(raw)) raw = raw.replace(/\./g, '').replace(',', '.');
     const [whole = '', ...rest] = raw.replace(/[^\d.]/g, '').split('.');
     const dollars = whole.replace(/^0+(?=\d)/, '').slice(0, 6);
     return rest.length ? `${dollars || '0'}.${rest.join('').slice(0, 2)}` : dollars;

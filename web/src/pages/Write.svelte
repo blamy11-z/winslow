@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { online } from 'svelte/reactivity/window';
   import { warm } from '../lib/cover.ts';
   import { longDay, usd, when } from '../lib/format.ts';
   import { desk } from '../lib/desk.svelte.ts';
-  import { dropDraft, saveDraft, saveRest, savedDraft, savedRest } from '../lib/draft.ts';
+  import { added, chosen, dropDraft, saveDraft, savedDraft } from '../lib/draft.ts';
+  import { trouble } from '../lib/errors.ts';
   import { sealLetter } from '../lib/letters.ts';
   import { LONGEST_VOICE, checkPhoto, mediaUrl, preparePhoto, recordVoice } from '../lib/media.ts';
   import { Motion, OPEN } from '../lib/motion.svelte.ts';
@@ -29,8 +30,9 @@
   let from = $state(kept.from ?? '');
   let text = $state(kept.text ?? '');
   $effect(() => saveDraft({ to, from, text }));
-  const rest = savedRest();
-  const same = [rest].find((one) => one?.reason === key);
+  /** The address may change while this letter is still being sealed. */
+  const began = untrack(() => key);
+  const same = chosen.get(began);
 
   let choice = $state<Choice>(same?.choice ?? (reason ? (reason.choice ?? 'own') : 'year'));
   let own = $state(same?.own ?? forField(reason ? momentOf(reason, opened) : MOMENTS[2]!.at(opened)));
@@ -44,16 +46,17 @@
   const LONGEST_BYTES = MAX_SEALED - 5_000;
   const bytes = $derived(new TextEncoder().encode(text).length);
 
-  let photo = $state.raw<File | undefined>(rest?.photo);
+  let photo = $state.raw<File | undefined>(added.photo);
   const photoUrl = $derived(photo ? URL.createObjectURL(photo) : '');
-  let voice = $state.raw<Picture | undefined>(rest?.voice);
+  let voice = $state.raw<Picture | undefined>(added.voice);
   const voiceUrl = $derived(mediaUrl(voice));
   let recorder = $state<{ stop: () => Promise<Picture> }>();
   let recorded = $state(0);
   let ticking: ReturnType<typeof setInterval>;
   let gift = $state<number | null>(same ? same.gift : (reason?.gift ?? null));
   let money = $state(same?.money ?? Boolean(reason?.gift));
-  $effect(() => saveRest({ reason: key, photo, voice, gift, money, choice, own, everyone, title }));
+  $effect(() => void Object.assign(added, { photo, voice }));
+  $effect(() => void chosen.set(began, { gift, money, choice, own, everyone, title }));
   onMount(warm);
   onDestroy(() => {
     clearInterval(ticking);
@@ -171,8 +174,11 @@
       await tick();
       dropDraft();
     } catch (error) {
-      complain(error);
-      await shut;
+      // The words, the day and the money are still where they were. Whoever is on another page is told the way back.
+      const here = route.page === 'write';
+      say(error instanceof Error ? error.message : trouble('Unexpected').message, { bad: true, page: here ? '' : `write/${began}` });
+      if (here) await shut;
+      if (route.page === 'write' && route.arg !== began) go(`write/${began}`);
       desk.sealing = undefined;
     }
   }
