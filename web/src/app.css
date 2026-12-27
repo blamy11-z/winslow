@@ -76,7 +76,8 @@ canvas { display: block; }
 }
 .printed { display: none !important; }
 @media print {
-  html { background: none; }
+  /* A dark color scheme would print a black sheet of its own. */
+  html { background: #fff; color-scheme: light; }
   body::before { display: none; }
   body.printing #app { display: none; }
   body.printing .printed { display: grid !important; }

@@ -145,7 +145,18 @@
 
 <div class={['cover', { plain: brush === null, bare: brush === undefined }]} bind:this={box} style={vars}>
   <canvas bind:this={canvas} style:top="{-over}px" style:height="calc(100% + {more + over}px)" aria-hidden="true"></canvas>
-  {#if brush === null}<div class={['panels', { gone: pose.turn > 0 }]} aria-hidden="true"><i></i><i></i><i></i><b></b></div>{/if}
+  {#if brush === null}
+    <div class="panels" aria-hidden="true">
+      {#if pose.turn > 0.5}<i class="up"></i>{/if}
+      <i class="sides"></i>
+      {#if pose.turn > 0}<i class="lining"></i>{/if}
+      <i class="front"></i>
+      {#if pose.turn === 0}
+        <i class="down"></i>
+        <b style:scale={pose.stamp}><svg viewBox="-1 -1 2 2"><path d="m-.4-.2.215.4L0-.1l.185.3L.4-.2" /></svg></b>
+      {/if}
+    </div>
+  {/if}
   {#if shape}
     {#if sheet}<div class={['mouth', { in: pose.out < 0.001 }]}><div class="sheet" bind:clientHeight={written}>{@render sheet()}</div></div>{/if}
     {#if left}<div class="side left">{@render left()}</div>{/if}
@@ -180,9 +191,14 @@
   .wax:active { cursor: grabbing; }
 
   /* Without WebGL: the same four panels, flat. */
-  .panels i { position: absolute; left: var(--left); top: var(--top); width: var(--w); height: var(--h); background: #161210; border-radius: 8px; }
-  .panels i:nth-child(2) { background: #1b1714; clip-path: polygon(0 100%, 50% 47%, 100% 100%); }
-  .panels i:nth-child(3) { height: var(--tip); background: #201b17; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+  .panels i { position: absolute; left: var(--left); top: var(--top); width: var(--w); height: var(--h); border-radius: 8px; }
+  .panels .sides { background: #161210; }
+  .panels .front { background: linear-gradient(#231d18, #171310); clip-path: polygon(0 100%, 50% 47%, 100% 100%); }
+  .panels .down { height: var(--tip); background: linear-gradient(#2b241e, #211b17); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+  .panels .lining { background: linear-gradient(#5d1a0f, #34100a 50%); clip-path: polygon(0 0, 100% 0, 50% 50%); }
+  .panels .up { top: calc(var(--top) - var(--tip)); height: var(--tip); background: linear-gradient(#8f2b1a, #6d1f12); clip-path: polygon(0 100%, 50% 0, 100% 100%); }
   .panels b { position: absolute; left: 50%; top: calc(var(--top) + var(--tip) - var(--seal) * 1.2); width: calc(var(--seal) * 2); height: calc(var(--seal) * 2); translate: -50% 0; border-radius: 50%; background: var(--wax); }
-  .gone i:nth-child(3), .gone b { display: none; }
+  .panels svg { display: block; fill: none; stroke: #8f2415; stroke-width: 0.11; stroke-linecap: round; stroke-linejoin: round; }
+  /* It reaches down into the envelope, and the edge of the opening cuts it off. */
+  .plain .sheet::before { content: ''; position: absolute; z-index: -1; inset: 0 0 -200vh; border-radius: 3px; background: var(--cream); }
 </style>

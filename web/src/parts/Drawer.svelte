@@ -19,7 +19,7 @@
 </script>
 
 {#if letters.length}
-  <ol style:--last={size(letters.length - 1)} style:--wide="{deep(4.4, 205)}cqw" style:--slim="{deep(9, 400)}cqw">
+  <ol style:--last={size(letters.length - 1)} style:--wide="{deep(4.4, 205)}cqw" style:--slim="{deep(11.5, 400)}cqw">
     {#each letters as letter, i (letter.id)}
       <li style:--s={size(i)} style:z-index={letters.length - i}>
         <a href="#/l/{letter.id}/{letter.everyone?.link}" style:background-image={shutEnvelope(letter.id, RATIO)} style:--dark={Math.min(0.72, i * step * 1.25)}>

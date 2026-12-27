@@ -312,6 +312,7 @@
     main { padding-inline: 12px; }
     aside { padding-inline: 8px; }
     .line { flex-wrap: wrap; }
+    .line .link { margin-left: 0; }
     .seal, .own { max-width: none; }
   }
 </style>
