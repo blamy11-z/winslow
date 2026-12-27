@@ -4,13 +4,20 @@
 </script>
 
 <script lang="ts">
-  // The first screen is a letter that is really sealed: Emma's, number 8, shut until 2044. The seal can be pulled, and
-  // it holds. Scrolling lets the years pass, and then it opens by itself.
+  // The first screen is a letter that is really sealed: Emma's, number 8, shut until 2044. One envelope, one real letter.
+  //
+  // What it does by itself, in seconds:
+  //   0.0  the letter goes in, the flap comes down, the seal goes on
+  //   4.0  someone tries the seal: a short tug, then with all their strength. The paper bends, the wax holds
+  //   6.5  the answer: too early. The number of its key, and how many keys there are so far
+  //  11.0  it waits again, and the clock at its side counts every second
+  // Scrolling lets the years pass, and then it opens by itself. A hand can pull the seal at any time, and then the
+  // public clock itself is asked for the key.
   import { flushSync, onMount } from 'svelte';
-  import { signatureOf } from '../lib/clock.ts';
+  import { roundAt, signatureOf } from '../lib/clock.ts';
   import { SHUT, type Pose } from '../lib/cover.ts';
   import { LetterError } from '../lib/errors.ts';
-  import { count, left, longDay } from '../lib/format.ts';
+  import { count, hoursLeft, left, longDay } from '../lib/format.ts';
   import { glideThrough } from '../lib/glide.ts';
   import { type Letter } from '../lib/letters.ts';
   import { time } from '../lib/state.svelte.ts';
@@ -38,10 +45,26 @@
   const ARRIVAL = 2.5;
   /** The envelope moves down while the sheet comes out, so that all of it can be read. */
   let room = $state(0.2);
-  let since = $state(watched || still ? ARRIVAL : 0);
+  /** Then somebody tries to open it. */
+  const TRIED = 4;
+  const ANSWERED = 6.45;
+  const TOLD = 11;
+  let since = $state(watched || still ? TOLD : 0);
+  const trying = $derived(since >= TRIED && since < TOLD);
+  const answered = $derived(since >= ANSWERED && since < TOLD);
+  /** How far the flap is pulled, as a part of what the paper gives: up fast, a held strain that shakes, and let go. */
+  function tug(start: number, strength: number, hold: number): number {
+    const t = since - start;
+    if (t <= 0) return 0;
+    if (t < 0.4 + hold) return strength * (1 - (1 - Math.min(1, t / 0.4)) ** 3) + (t > 0.3 ? Math.sin(t * 92) * 0.018 : 0);
+    const fall = t - 0.4 - hold;
+    const swing = fall > 0.8 ? 0 : strength * Math.exp(-fall * 7) * Math.cos(fall * 25);
+    return swing < 0 ? swing * -0.25 : swing;
+  }
   const part = (from: number, to: number) => ease((since - from) / (to - from));
   const pose = $derived.by((): Pose => {
     if (since < ARRIVAL) return { ...SHUT, out: 0.62 * (1 - part(0.25, 1.15)), turn: 1 - part(0.75, 1.75), stamp: Math.min(1, Math.max(0, (since - 1.72) / 0.62)) };
+    if (since < TOLD && told < 0.01) return { ...SHUT, bow: tug(TRIED, 0.45, 0) + tug(TRIED + 1, 1, 1.05) };
     if (back) return { ...SHUT, drop: room * between(0.62, 1), out: between(0.6, 1), turn: between(0.16, 0.66), crack: told > 0.1 ? 1 : 0 };
     return { ...SHUT, days: 6 * passed, crack: between(0.48, 0.53), turn: between(0.54, 0.74), out: between(0.71, 0.94), drop: room * between(0.76, 0.95) };
   });
@@ -52,11 +75,15 @@
   const year = $derived(from + Math.round((until - from) * passed));
   const scene = $derived(back || told < 0.05 ? 0 : told < 0.47 ? 1 : told < 0.8 ? 2 : 3);
   const wait = $derived(letter ? left(time.now, letter.opensAt) : null);
-  const togo = $derived(scene === 0 ? (wait ? `${wait.big}${wait.rest ? ` and ${wait.rest}` : ''} to go` : '') : year < until ? `${count(until - year, 'year')} to go` : 'today');
+  const togo = $derived(scene === 0 ? (wait && letter ? `${wait.big}, ${wait.rest ? `${wait.rest}, ` : ''}${hoursLeft(time.now, letter.opensAt)}` : '') : year < until ? `${count(until - year, 'year')} to go` : 'today');
+
+  /** The clock makes one key every three seconds and numbers them. */
+  const made = $derived((roundAt(time.now) - 1).toLocaleString('en-US'));
 
   let refused = $state('');
   let forget: ReturnType<typeof setTimeout>;
   async function tooEarly() {
+    since = TOLD;
     if (!letter) return;
     const number = letter.round.toLocaleString('en-US');
     // The answer is always the clock's own. While it is on its way the wax already holds.
@@ -73,14 +100,13 @@
 
   onMount(() => {
     let frame = 0;
-    if (since < ARRIVAL) {
+    if (since < TOLD) {
       let last = performance.now();
       const arrive = (now: number) => {
-        since += Math.min(0.05, Math.max(0, now - last) / 1000);
+        // Whoever scrolls or pulls does not wait for it.
+        since = scrollY > 40 ? TOLD : Math.min(TOLD, since + Math.min(0.05, Math.max(0, now - last) / 1000));
         last = now;
-        // Whoever scrolls at once does not wait for it.
-        if (scrollY > 40) since = ARRIVAL;
-        if (since < ARRIVAL) frame = requestAnimationFrame(arrive);
+        if (since < TOLD) frame = requestAnimationFrame(arrive);
       };
       frame = requestAnimationFrame(arrive);
     }
@@ -165,10 +191,10 @@
     <Cover id={letter?.id ?? 8} {pose} bind:room onpull={() => void tooEarly()}>
       {#snippet flap()}<h1>Letters that stay shut <br />until the day <br />you pick.</h1>{/snippet}
       {#snippet left()}
-        <p class={['label', { on: since >= ARRIVAL }]}>{#if letter}<b>For Emma, from her dad</b><a href="#/l/{letter.id}/{letter.everyone?.link}">Letter {letter.id}</a>, sealed {longDay(letter.sealedAt)}{/if}</p>
+        {#if letter}{#key trying}<p class={['label', { on: since >= ARRIVAL }]}>{#if trying}<b>Someone tries the seal</b>today, {longDay(time.now)}{:else}<b>For Emma, from her dad</b><a href="#/l/{letter.id}/{letter.everyone?.link}">Letter {letter.id}</a>, sealed {longDay(letter.sealedAt)}{/if}</p>{/key}{/if}
       {/snippet}
       {#snippet right()}
-        <p class={['label', { on: since >= ARRIVAL }]}>{#if letter}<b>Opens {longDay(letter.opensAt)}</b><span class="num">{togo}</span>{#if !brief}<span class={['cue', { away: scene !== 0 }]}>Scroll to wait</span>{/if}{/if}</p>
+        {#if letter}{#key answered}<p class={['label', { on: since >= ARRIVAL }]}>{#if answered}<b class="no">Too early</b><span class="num">Its key is number {letter.round.toLocaleString('en-US')}</span><br /><span class="num">Made so far: {made}</span>{:else}<b>Opens {longDay(letter.opensAt)}</b><span class="num">{togo}</span>{#if !brief}<span class={['cue', { away: scene !== 0 }]}>Scroll to wait</span>{/if}{/if}</p>{/key}{/if}
       {/snippet}
       {#snippet pocket()}
         <div class={['say', { on: scene === 0 }]} inert={scene !== 0}>
@@ -177,7 +203,7 @@
             <a class="btn" href="#/write">Write a letter <span class="go" aria-hidden="true">→</span></a>
             <button type="button" class="btn quiet" onclick={tryIt}>Try to open this one</button>
           </div>
-          {#if letter}<p class="which">Letter {letter.id}, for Emma. Opens {longDay(letter.opensAt)}.{#if !brief}{' '}Scroll to wait.{/if}</p>{/if}
+          {#if letter}{#key answered}<p class={['which', { no: answered }]}>{#if answered}Too early. Its key is number <span class="num">{letter.round.toLocaleString('en-US')}</span>, and <span class="num">{made}</span> have been made so far.{:else}Letter {letter.id}, for Emma. Opens {longDay(letter.opensAt)}.{#if !brief}{' '}Scroll to wait.{/if}{/if}</p>{/key}{/if}
         </div>
         <div class={['say', { on: scene === 1 }]} aria-hidden={scene !== 1}><p class="year">{year}</p><p>Nobody reads it. Not us, not a court, not her dad.</p></div>
         <div class={['say', { on: scene === 2 }]} aria-hidden={scene !== 2}><p class="year day">{letter ? longDay(letter.opensAt) : ''}</p><p>Emma is eighteen today. The key is made this morning.</p></div>
@@ -195,10 +221,12 @@
 
   h1 { padding-top: calc(var(--h) * 0.062); text-align: center; font-size: min(6.6vw, calc(var(--h) * 0.128)); line-height: 1; }
 
-  .label { font-size: clamp(14px, 1.05vw, 17px); line-height: 1.45; color: var(--muted); opacity: 0; transition: opacity 0.8s; }
+  .label { position: relative; font-size: clamp(14px, 1.05vw, 17px); line-height: 1.45; color: var(--muted); opacity: 0; transition: opacity 0.8s; text-wrap: balance; }
+  .label.on, .which { animation: appear 0.45s; }
+  @keyframes appear { from { opacity: 0; } }
   .label b { display: block; color: var(--ink); font-weight: 500; }
+  .label .no { color: var(--stop); }
   .on { opacity: 1; }
-  .label { position: relative; }
   .cue { position: absolute; right: 0; top: calc(100% + 10px); white-space: nowrap; color: var(--ink); transition: opacity 0.3s; }
   .away { opacity: 0; }
 
@@ -224,10 +252,11 @@
     .say { padding-inline: 22px; }
     .acts { gap: 10px; }
     .acts .btn { min-width: 218px; }
-    .say .which { display: block; margin-top: 16px; font-size: 14px; text-wrap: balance; }
+    .say .which { display: block; margin-top: 16px; font-size: 14px; min-height: 3.1em; text-wrap: balance; }
     .say .year { font-size: calc(var(--h) * 0.13); }
     .say .day { font-size: min(9vw, calc(var(--h) * 0.05)); }
   }
+  @media (max-width: 860px) { section { margin-top: -64px; } }
   @media (max-aspect-ratio: 1) and (max-height: 700px) { .say .which { display: none; } }
   @media (max-aspect-ratio: 1) and (min-width: 600px) { h1 { font-size: min(10vw, calc(var(--h) * 0.076)); } }
 </style>

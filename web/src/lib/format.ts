@@ -13,6 +13,17 @@ export const count = (n: number, one: string, many = one + 's'): string => `${n.
 const DAY = 86_400_000;
 const two = (n: number) => String(n).padStart(2, '0');
 
+const secondOfDay = (ms: number): number => {
+  const at = new Date(ms);
+  return at.getHours() * 3600 + at.getMinutes() * 60 + at.getSeconds();
+};
+
+/** What is left beside the whole days of a long wait: together with `left` it is a countdown to the second. */
+export function hoursLeft(from: number, to: number): string {
+  const seconds = (secondOfDay(to) - secondOfDay(from) + 86_400) % 86_400;
+  return `${two(Math.floor(seconds / 3600))}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
+}
+
 /** Time left as one big thing and the rest: "17 years" and "178 days", "12 days" and "04:09:30", or just "04:09:30". */
 export function left(from: number, to: number): { big: string; rest: string } {
   const ms = Math.max(0, to - from);
@@ -27,7 +38,9 @@ export function left(from: number, to: number): { big: string; rest: string } {
     const last = new Date(start);
     last.setFullYear(start.getFullYear() + years);
     if (last > end) last.setFullYear(start.getFullYear() + --years);
-    const more = Math.round((end.getTime() - last.getTime()) / DAY);
+    let more = Math.round((end.getTime() - last.getTime()) / DAY);
+    // The last day only counts when all of it is left.
+    if (more && secondOfDay(to) < secondOfDay(from)) more--;
     return { big: count(years, 'year'), rest: more ? count(more, 'day') : '' };
   }
   if (days >= 1) return { big: count(days, 'day'), rest: time };

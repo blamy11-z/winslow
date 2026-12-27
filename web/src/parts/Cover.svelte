@@ -2,7 +2,7 @@
   // A letter as large as the window: black paper, one seal, and the words on the panels they belong to.
   // `cover.ts` paints it. This part puts text on it, and lets the seal be pulled.
   import { onMount, untrack, type Snippet } from 'svelte';
-  import { SHUT, fit, lowered, mouth, roomFor, painter, sheetTop, type Painter, type Pose, type Shape } from '../lib/cover.ts';
+  import { GIVES, SHUT, fit, lowered, mouth, roomFor, painter, sheetTop, type Painter, type Pose, type Shape } from '../lib/cover.ts';
 
   interface Props {
     id: number;
@@ -36,12 +36,15 @@
   let box = $state<HTMLElement>();
   let canvas = $state<HTMLCanvasElement>();
   let brush = $state<Painter | null>();
-  /** The bend of the paper while somebody pulls. */
+  /** The bend of the paper while somebody pulls, in pixels. */
   let bow = $state(0);
 
   const measure = () => {
     if (box) size = { width: box.clientWidth, height: box.clientHeight };
   };
+  /** As far as the paper gives. A pose says its bend as a part of this. */
+  const most = $derived(standing ? standing.tip * GIVES : 80);
+  const bend = $derived(bow + pose.bow * most);
   const shape = $derived(standing && (pose.drop ? lowered(standing, pose.drop) : standing));
   /** What is written ends with an empty margin, and part of that may stay inside. */
   let written = $state(0);
@@ -73,7 +76,7 @@
   // Painted right where the change happens, which is already inside a frame, so paper and words never part.
   let rest: ReturnType<typeof setTimeout>;
   $effect(() => {
-    const [now, used] = [{ ...pose, bow: pose.bow + bow }, brush];
+    const [now, used] = [{ ...pose, bow: bend }, brush];
     if (!used || !shape) return;
     const form = { ...shape, top: shape.top + over, high: shape.high + over, height: shape.height + over };
     used.paint(form, now, id, false);
@@ -85,7 +88,6 @@
   let swing = 0;
   let held = 0;
   let pulled = 0;
-  const most = $derived(shape ? shape.tip * 0.19 : 80);
   function letGo(from: number) {
     cancelAnimationFrame(swing);
     const start = performance.now();
@@ -102,9 +104,9 @@
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const start = performance.now();
     const pull = (now: number) => {
-      const t = Math.min(1, Math.max(0, now - start) / 420);
-      bow = most * 0.8 * (1 - (1 - t) ** 3) + (t > 0.55 ? Math.sin(now / 11) * 1.3 : 0);
-      if (t < 1) swing = requestAnimationFrame(pull);
+      const t = Math.max(0, now - start) / 420;
+      bow = most * 0.8 * (1 - (1 - Math.min(1, t)) ** 3) + (t > 0.55 ? Math.sin(now / 11) * 1.3 : 0);
+      if (t < 1.7) swing = requestAnimationFrame(pull);
       else letGo(bow);
     };
     swing = requestAnimationFrame(pull);
@@ -120,7 +122,7 @@
     pulled = Math.max(pulled, Math.abs(held - event.clientY));
     if (pulled < 5) return;
     cancelAnimationFrame(swing);
-    bow = most * (1 - Math.exp(-Math.max(0, held - event.clientY) / 190));
+    bow = most * (1 - Math.exp(-Math.max(0, held - event.clientY) / 210));
   }
   function up() {
     if (!held) return;
@@ -136,7 +138,7 @@
   const whole = $derived(pose.crack === 0 && pose.turn === 0 && pose.stamp === 1);
   const vars = $derived(
     shape
-      ? `--left:${shape.left}px;--top:${shape.top}px;--w:${shape.w}px;--h:${shape.h}px;--tip:${shape.tip}px;--seal:${shape.seal}px;--sheet:${shape.sheet}px;--eye:${shape.eye}px;--turn:${pose.turn * 180}deg;--bow:${pose.bow + bow}px;--mouth:${mouth(shape)};--sheet-top:${sheetTop(shape, pose.out)}px`
+      ? `--left:${shape.left}px;--top:${shape.top}px;--w:${shape.w}px;--h:${shape.h}px;--tip:${shape.tip}px;--seal:${shape.seal}px;--sheet:${shape.sheet}px;--eye:${shape.eye}px;--turn:${pose.turn * 180}deg;--bow:${bend}px;--mouth:${mouth(shape)};--sheet-top:${sheetTop(shape, pose.out)}px`
       : '',
   );
 </script>

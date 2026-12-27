@@ -41,6 +41,9 @@ export interface Pose {
 
 export const SHUT: Pose = { turn: 0, bow: 0, stamp: 1, crack: 0, out: 0, drop: 0, days: 0 };
 
+/** How far the paper gives while the wax holds, as a part of the length of the flap. */
+export const GIVES = 0.34;
+
 /** Where the side panels meet, and where the pocket in front of them ends, as parts of the height. */
 const SIDE = 0.5;
 const POCKET = 0.47;
@@ -79,7 +82,7 @@ export const mouth = ({ left, top, w, h }: Shape): string => {
 const VERTEX = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
 const FRAGMENT = `precision highp float;
 uniform vec2 R; uniform float K; uniform vec4 E; uniform vec4 F; uniform vec3 S; uniform vec4 T; uniform vec4 Q; uniform float P; uniform float D; uniform sampler2D G;
-const vec3 PAPER=vec3(.112,.095,.082), LINING=vec3(.735,.205,.115), WAX=vec3(.70,.165,.092), SHEET=vec3(.925,.875,.79);
+const float GIVES=${GIVES}; const vec3 PAPER=vec3(.112,.095,.082), LINING=vec3(.735,.205,.115), WAX=vec3(.70,.165,.092), SHEET=vec3(.925,.875,.79);
 float cover(float d){return clamp(.5-d*K,0.,1.);}
 float smax(float a,float b,float k){float h=clamp(.5+.5*(a-b)/k,0.,1.);return mix(b,a,h)+k*h*(1.-h);}
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -142,6 +145,9 @@ void main(){
   float z=T.y*sin(3.1416*clamp(v/F.x,0.,1.)); if(T.y>0.){f=mix(eye,q,(P-z)/P); f.x=q.x*(P-z)/P; z=T.y*sin(3.1416*clamp(f.y/F.x,0.,1.));}
   float slope=T.y*3.1416/F.x*cos(3.1416*clamp(f.y/F.x,0.,1.));
   bool outside=den>0.;
+  /* The strain, 0 to 1. It bends the panels around the wax, and under the lifted edge the red inside shines through. */
+  float pull=clamp(T.y/(F.x*GIVES),0.,1.); vec2 tent=q-vec2(0.,S.x); tent=pull*.62*exp(-dot(tent,tent)/(S.y*S.y*9.))*tent/(length(tent)+S.y*.5);
+  float gap=pull*pull*smoothstep(0.,.5,sin(3.1416*clamp(q.y/F.x,0.,1.)))*step(0.,q.y); float leak=gap*exp(-max(flap(f),0.)/(E.w*.02+T.y*.09));
 
   /* the shadow below everything */
   vec2 rest=min(p,R/K-p); float under=smoothstep(46.,-30.,body(q-vec2(0.,20.)))*smoothstep(0.,E.x,min(rest.x,rest.y)); o=vec4(0.,0.,0.,under*.55);
@@ -170,10 +176,10 @@ void main(){
     float soft=9.+zz*.42; shadow=(1.-smoothstep(-soft*.4,soft,flap(g)-zz*.06))*step(0.,q.y)*mix(.62,.3,clamp(s,0.,1.))*smoothstep(-.4,.1,den);}
 
   if(b>0.){
-    float as=cover(ds)*b; if(as>0.){vec3 N=vec3(sign(q.x)*-.1,.03,1.); vec3 k=PAPER*.8*lit(q+vec2(90.,40.),N,1.)*light;
-      k+=PAPER*1.5*exp(-abs(ds+.6)*1.7)*light*.7; k*=1.-shadow; k*=1.-.5*exp(-max(dp,0.)/9.)*step(0.,dp); o=mix(o,vec4(k,1.),as);}
-    float ap=cover(dp)*b; if(ap>0.){vec3 N=vec3(0.,.05,1.); vec3 k=PAPER*1.02*lit(q+vec2(20.,130.),N,1.)*light*mix(1.1,.86,smoothstep(E.w*.5,E.w,q.y));
-      k+=PAPER*2.1*exp(-abs(dp+.6)*1.7)*light*.8; k*=1.-shadow; o=mix(o,vec4(k,1.),ap);}
+    float as=cover(ds)*b; if(as>0.){vec3 N=vec3(vec2(sign(q.x)*-.1,.03)+tent,1.); vec3 k=PAPER*.8*lit(q+vec2(90.,40.),N,1.)*light;
+      k+=PAPER*1.5*exp(-abs(ds+.6)*1.7)*light*.7; k*=1.-shadow; k*=1.-.5*exp(-max(dp,0.)/9.)*step(0.,dp); k+=LINING*leak*.62; o=mix(o,vec4(k,1.),as);}
+    float ap=cover(dp)*b; if(ap>0.){vec3 N=vec3(vec2(0.,.05)+tent,1.); vec3 k=PAPER*1.02*lit(q+vec2(20.,130.),N,1.)*light*mix(1.1,.86,smoothstep(E.w*.5,E.w,q.y));
+      k+=PAPER*2.1*exp(-abs(dp+.6)*1.7)*light*.8; k*=1.-shadow; k+=LINING*leak*.5; o=mix(o,vec4(k,1.),ap);}
     /* light on the outer edge of the paper */
     o.rgb+=PAPER*1.6*exp(-abs(body(q)+.7)*1.6)*light*.55*max(as,ap);
     if(T.w>0.){vec2 at=q-vec2(0.,S.x+T.w*2.); vec4 k=seal(at,-1.,S.y,light); float dark=smoothstep(1.25,.8,length(at-vec2(2.,5.))/S.y)*.5*step(0.,-broken((at*vec2(1.,-1.))/S.y)); o.rgb*=1.-dark*b; o=mix(o,vec4(k.rgb,1.),k.a);}
@@ -183,7 +189,7 @@ void main(){
   if(outside&&v>-2.&&t>0.){float d=flap(f); float a=cover(d); if(a>0.){
     vec3 N=vec3(0.,-.035-slope*.9-s*.55,1.); vec3 k=PAPER*1.1*lit(f,N,1.)*light*mix(1.06,.93,smoothstep(0.,F.x,f.y));
     k+=PAPER*2.3*exp(-abs(d+.6)*1.7)*light; o=mix(o,vec4(k,1.),a);}
-    float half_=T.w>0.?1.:0.; vec2 at=f-vec2(0.,S.x-T.w*3.);
+    float half_=T.w>0.?1.:0.; vec2 at=f-vec2(0.,S.x-T.w*3.); at=vec2(at.x*(1.+.05*pull),(at.y+S.y*.05*pull)/(1.+.1*pull));
     float dark=smoothstep(1.3,.82,length(at-vec2(2.,6.))/S.y)*.5*smoothstep(.2,.7,T.z)*(half_>0.?step(0.,broken(at*vec2(1.,-1.)/S.y)):1.); o.rgb*=1.-dark*o.a;
     vec4 k=seal(at,half_,S.y,light); o=mix(o,vec4(k.rgb,1.),k.a);}
 

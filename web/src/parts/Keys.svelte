@@ -121,7 +121,7 @@
 
   .ribbon { position: relative; height: 330px; margin-top: clamp(40px, 5vw, 72px); overflow: hidden; }
   /* Fades out on both sides: to the left because it is long ago, to the right because the rest is years away. */
-  .window { position: absolute; inset: 0; mask-image: linear-gradient(90deg, transparent, #000 22%, #000 calc(var(--here) + var(--gap)), transparent calc(var(--here) + var(--gap) * 2.3)); }
+  .window { position: absolute; inset: 0 auto 0 0; width: calc(var(--here) + var(--gap) * 2.3); overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 34%, #000 calc(100% - var(--gap) * 1.3), transparent); }
   .strip { position: absolute; inset: 0; will-change: transform; }
   .key, .emma { position: absolute; top: 34px; width: var(--gap); margin-left: calc(var(--gap) / -2); display: grid; justify-items: center; gap: 16px; text-align: center; font-size: 14px; color: var(--muted); }
   svg { width: 54px; height: 202px; overflow: visible; }
@@ -148,7 +148,7 @@
 
   @media (max-width: 860px) {
     .head { grid-template-columns: 1fr; }
-    .window { mask-image: linear-gradient(90deg, transparent, #000 22%, #000 calc(var(--here) + var(--gap) * 0.35), transparent calc(var(--here) + var(--gap) * 0.9)); }
+    .window { width: calc(var(--here) + var(--gap) * 0.9); mask-image: linear-gradient(90deg, transparent, #000 34%, #000 calc(100% - var(--gap) * 0.55), transparent); }
     .until { display: none; }
     .emma { width: 124px; right: 8px; }
     .key { font-size: 13px; }
