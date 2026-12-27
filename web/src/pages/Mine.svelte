@@ -17,7 +17,7 @@
       .map((one) => ({ ...one, letter: found.find((letter) => letter.id === one.id) }))
       .map((one) => ({ ...one, title: one.letter?.everyone?.title ?? (one.to ? `For ${one.to}` : `Letter ${one.id}`), opensAt: one.letter?.opensAt ?? null })),
   );
-  const ready = $derived(list.filter((one) => one.opensAt !== null && one.opensAt <= time.now).length);
+  const ready = $derived(list.filter((one) => !one.read && one.opensAt !== null && one.opensAt <= time.now).length);
 </script>
 
 <main class="wrap page">

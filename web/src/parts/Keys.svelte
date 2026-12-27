@@ -16,7 +16,7 @@
   let width = $state(1200);
   const gap = $derived(width < 700 ? 84 : 124);
   /** Where "now" is, from the left. Emma's blank has the right side for itself. */
-  const here = $derived(width * (width < 700 ? 0.46 : 0.52));
+  const here = $derived(width * (width < 700 ? 0.46 : width < 1200 ? 0.44 : 0.52));
   const before = $derived(Math.ceil(here / gap) + 1);
   const after = $derived(width < 700 ? 1 : 2);
 
@@ -137,7 +137,7 @@
   .now span { position: absolute; top: 0; left: 0; translate: -50% 0; font-size: 14px; font-weight: 600; color: var(--ink); }
 
   .far { --edge: max(var(--gut), (100vw - var(--wrap)) / 2); position: absolute; right: 0; top: 0; bottom: 0; width: calc(100% - var(--here) - var(--gap) * 1.8); text-decoration: none; }
-  .until { position: absolute; left: 20%; right: calc(var(--edge) + 150px); top: 116px; display: grid; gap: 14px; font-size: 15px; color: var(--muted); text-align: center; }
+  .until { position: absolute; left: 20%; right: calc(var(--edge) + 150px); text-wrap: balance; top: 116px; display: grid; gap: 14px; font-size: 15px; color: var(--muted); text-align: center; }
   .until i { height: 0; border-top: 1px dashed var(--line-strong); }
   .emma { margin: 0; right: var(--edge); width: 150px; }
   .emma .blank { stroke: var(--wax); stroke-width: 1.1; }
@@ -146,6 +146,7 @@
   .from { margin-top: 34px; }
   .from p { max-width: 84ch; }
 
+  @media (max-width: 1200px) { .until { left: 0; } }
   @media (max-width: 860px) {
     .head { grid-template-columns: 1fr; }
     .window { width: calc(var(--here) + var(--gap) * 0.9); mask-image: linear-gradient(90deg, transparent, #000 34%, #000 calc(100% - var(--gap) * 0.55), transparent); }

@@ -1,5 +1,6 @@
 import { dropDraft } from './draft.ts';
 import { go, route } from './router.svelte.ts';
+import { usd } from './format.ts';
 import { heldLetters } from './wallet.ts';
 import { countLetters, explorer, findHeld, myAddress, myBalance, openLetter, outsideOf, publicLetters, type Letter } from './letters.ts';
 
@@ -71,6 +72,9 @@ export const held = $state({ since: lastHeld() });
 /** The network drops a call after 90 seconds. A letter that is not there by then was never sent. */
 export const LOOK_FOR = 100_000;
 
+/** Money that did not get into a letter although it was meant to. The page of that letter offers to put it in. */
+export const owed = $state({ id: -1, cents: 0 });
+
 /** Picks up a letter that was being sealed when the page was closed, so that its link is not lost. */
 export async function pickUp(): Promise<void> {
   let missed = false;
@@ -86,8 +90,12 @@ export async function pickUp(): Promise<void> {
       continue;
     }
     dropDraft();
-    say('The letter you were sealing arrived. It is under Yours.');
-    if (route.page === 'write') go(`l/${found.id}/${found.link}`);
+    const there = route.page === 'write';
+    if (found.missing) {
+      Object.assign(owed, { id: found.id, cents: found.missing });
+      say(`The letter you were sealing arrived, but its ${usd(found.missing)} did not go in. ${there ? (found.opensAt > Date.now() ? 'You can put it in below.' : '') : 'You can put it in under Yours.'}`.trim(), { bad: true });
+    } else say('The letter you were sealing arrived. It is under Yours.');
+    if (there) go(`l/${found.id}/${found.link}`);
   }
   // Another tab may have been the one that was sealing, and is done.
   held.since = 0;

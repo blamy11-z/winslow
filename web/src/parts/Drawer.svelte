@@ -2,7 +2,7 @@
   // Letters that wait, one behind the other. The nearest day stands in front, and the further away a letter opens, the
   // deeper in the dark it stands.
   import { shutEnvelope } from '../lib/art.svelte.ts';
-  import { left, longDay, shortDay } from '../lib/format.ts';
+  import { left, longDay, month, shortDay } from '../lib/format.ts';
   import type { Letter } from '../lib/letters.ts';
   import { time } from '../lib/state.svelte.ts';
 
@@ -33,7 +33,7 @@
     {#each letters as letter, i (letter.id)}
       <li style:--s={size(i)} style:z-index={letters.length - i}>
         <a href="#/l/{letter.id}/{letter.everyone?.link}" style:background-image={near ? shutEnvelope(letter.id, RATIO) : null} style:--dark={Math.min(0.72, i * step * 1.25)}>
-          <b dir="auto">{letter.everyone?.title}</b><span class="num">{shortDay(letter.opensAt)}</span>
+          <b dir="auto">{letter.everyone?.title}</b><span class="num"><span class="on">{shortDay(letter.opensAt)}</span><span class="off">{month(letter.opensAt)}</span></span>
           {#if i === 0 && next}<small><span class="on">Opens {longDay(letter.opensAt)},{' '}</span><span class="num">{next.big}{next.rest ? ` and ${next.rest}` : ''}</span> to go</small>{/if}
         </a>
       </li>
@@ -56,11 +56,15 @@
   a:is(:hover, :focus-visible)::before { opacity: 0; }
   li:first-child a:hover { translate: 0 -0.6cqw; }
 
+  .off { display: none; }
+
   @media (max-width: 860px) {
     ol::before { height: calc(var(--slim) * (1 - var(--last)) + 100cqw / 1.7); }
     li { top: calc(var(--slim) * (var(--s) - var(--last))); height: calc(100cqw / 1.7); }
-    a { padding: 8px 26px 0; gap: 14px; }
+    a { padding: 9px 18px 0; gap: 12px; }
+    b { font-size: 15.5px; }
     small { bottom: 14px; }
     .on { display: none; }
+    .off { display: inline; }
   }
 </style>

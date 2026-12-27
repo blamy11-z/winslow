@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { SHUT } from '../lib/cover.ts';
   import { calendarFile, download } from '../lib/calendar.ts';
   import { signatureOf } from '../lib/clock.ts';
@@ -12,8 +12,8 @@
   import { printCard } from '../lib/print.ts';
   import { linkTo } from '../lib/router.svelte.ts';
   import type { Content, Outside } from '../lib/sealing.ts';
-  import { board, complain, me, refreshMe, say, time } from '../lib/state.svelte.ts';
-  import { keepLetter, keptLetters } from '../lib/wallet.ts';
+  import { board, complain, me, owed, refreshMe, say, time } from '../lib/state.svelte.ts';
+  import { keepLetter, keptLetters, markRead } from '../lib/wallet.ts';
   import { copy } from '../parts/copy.ts';
   import Cover from '../parts/Cover.svelte';
   import Title from '../parts/Title.svelte';
@@ -101,6 +101,7 @@
       if (gone) return;
       out = true;
       paper?.focus({ preventScroll: true });
+      markRead(id);
       saved = await isKept(letter.round).catch(() => false);
     } catch (error) {
       complain(error);
@@ -113,12 +114,14 @@
       await signatureOf(letter!.round);
       throw trouble('Unexpected');
     } catch (error) {
-      refused = error instanceof LetterError && error.code === 'TooEarly' ? `Too early. It needs key number ${letter!.round.toLocaleString('en-US')}, and nobody has that. It will be made on ${longDay(letter!.opensAt)}.` : (error as Error).message;
+      refused = error instanceof LetterError && error.code === 'TooEarly' ? `Too early. The key to this letter has not been made yet. It will be number ${letter!.round.toLocaleString('en-US')}, on ${longDay(letter!.opensAt)}.` : (error as Error).message;
     }
   }
 
-  let amount = $state<number | null>(25);
-  let giving = $state(false);
+  /** Money that should have been sealed inside and was not. */
+  const lacking = untrack(() => (owed.id === id ? owed.cents / 100 : 0));
+  let amount = $state<number | null>(lacking || 25);
+  let giving = $state(lacking > 0);
   async function act(name: string, step: () => Promise<{ hash: string } | null>, done: string) {
     working = name;
     try {
@@ -139,7 +142,10 @@
   async function give() {
     const cents = Math.round((amount ?? 0) * 100);
     if (cents <= 0 || cents > 50_000) return complain(new Error('Type an amount between one cent and $500.'));
-    if (await act('give', () => giveMoney(id, cents), `${usd(cents)} is in the letter.`)) giving = false;
+    if (await act('give', () => giveMoney(id, cents), `${usd(cents)} is in the letter.`)) {
+      giving = false;
+      owed.id = -1;
+    }
   }
   const inside = $derived(letter ? letter.amount : 0);
   /** The name stands on the sheet while it is written, so it is there when it is read. Unless the letter greets by itself. */
@@ -150,6 +156,11 @@
   /** Whoever sealed it needs the link more than anything else on this page. */
   const handOver = $derived(mine && !due && !wrong && Boolean(link) && !letter?.everyone);
 </script>
+
+{#snippet signature()}
+  <p class="after">{#if saved}The contract keeps the signature that opened this letter, so it can be read even if the clock is switched off.{:else}You can leave the signature that opened this letter in the contract. Then it can be read even if the clock is switched off one day.{/if}</p>
+  {#if !saved}<button type="button" class="btn quiet slim" disabled={Boolean(working)} onclick={async () => { if (await act('keep', () => keepSignature(letter!.round), 'The contract checked the signature and keeps it.')) saved = true; }}>{working === 'keep' ? 'Leaving it…' : 'Leave it there'}</button>{/if}
+{/snippet}
 
 <main>
   {#if problem && !letter}
@@ -174,12 +185,11 @@
                   <p>{letter.gifts > 1 ? 'Put in over time.' : 'It was sealed inside with the letter.'} Play money.</p>
                   <div class="acts"><button type="button" class="btn" disabled={Boolean(working)} onclick={() => act('take', () => takeMoney(id, link), `${usd(inside)} is in your wallet.`)}>{working === 'take' ? 'Taking it out…' : 'Take it out'}</button></div>
                 {:else if letter.taken}<p>The money that was inside has been taken out.</p>{/if}
-                <p class="after">{#if saved}The contract keeps the signature that opened this letter, so it can be read even if the clock is switched off.{:else}You can leave the signature that opened this letter in the contract. Then it can be read even if the clock is switched off one day.{/if}</p>
-                {#if !saved}<button type="button" class="btn quiet slim" disabled={Boolean(working)} onclick={async () => { if (await act('keep', () => keepSignature(letter!.round), 'The contract checked the signature and keeps it.')) saved = true; }}>{working === 'keep' ? 'Leaving it…' : 'Leave it there'}</button>{/if}
+                {#if !letter.amount}{@render signature()}{/if}
               {/if}
             {:else if !link}
               <p class="big">Private.</p>
-              <p>{due ? 'It can be opened since' : 'It opens on'} {when(letter.opensAt)}, and only with its whole link. This address is missing the second half.</p>
+              <p>{due ? 'Its day was' : 'It opens on'} {when(letter.opensAt)}{due ? '. It opens' : ', and'} only with its whole link. This address is missing the second half.</p>
             {:else if wrong}
               <p class="big">Wrong link.</p>
               <p>{problem}</p>
@@ -211,6 +221,9 @@
         {/snippet}
       </Cover>
     </div>
+
+    <!-- With money inside the pocket is full, and this stands below the envelope. -->
+    {#if out && letter?.amount}<div class="wrap below">{@render signature()}</div>{/if}
 
     {#if letter && link && !wrong && !content}
       <div class="wrap facts">
@@ -252,8 +265,10 @@
   .say .big + p { margin-top: 10px; }
   .say .wait { min-height: 3.1em; }
   .say .no, .no { color: var(--stop); }
-  .say .after { margin-top: 26px; font-size: 15px; }
+  .after { font-size: 15px; }
   .say .after + .btn { margin-top: 16px; }
+  .below { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 18px 40px; padding-block: clamp(30px, 4vw, 56px); color: var(--muted); }
+  .below p { max-width: 62ch; }
   .acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: clamp(10px, 2svh, 22px); }
 
   .paper { display: grid; gap: clamp(26px, 2.6vw, 42px); padding: clamp(26px, 4.4vw, 68px) clamp(22px, 4.6vw, 72px); }

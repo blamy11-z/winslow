@@ -49,6 +49,8 @@ export interface Kept {
   to: string;
   from: string;
   mine: boolean;
+  /** Opened in this browser. */
+  read?: boolean;
 }
 
 export function keptLetters(): Kept[] {
@@ -67,6 +69,8 @@ export function keepLetter(letter: Kept): void {
   save(LETTERS, JSON.stringify([letter, ...list]));
 }
 
+export const markRead = (id: number): void => save(LETTERS, JSON.stringify(keptLetters().map((kept) => (kept.id === id ? { ...kept, read: true } : kept))));
+
 /** A letter that is being sent. Its link exists nowhere else, so it is saved before the letter leaves. */
 export interface Held {
   hash: string;
@@ -77,7 +81,11 @@ export interface Held {
   writer: string;
   /** How many letters there were before it, so that it is found however many have come since. */
   after: number;
+  /** When the last call for it was sent. */
   at: number;
+  /** The money that goes in once it is sealed, in cents, and whether that call has been sent. */
+  gift?: number;
+  paying?: boolean;
 }
 
 export function heldLetters(): Held[] {
@@ -90,6 +98,9 @@ export function heldLetters(): Held[] {
 }
 
 export const holdLetter = (letter: Held): void => save(HELD, JSON.stringify([...heldLetters(), letter]));
+
+/** It is sealed, and now its money is on the way. */
+export const nowPaying = (hash: string): void => save(HELD, JSON.stringify(heldLetters().map((held) => (held.hash === hash ? { ...held, at: Date.now(), paying: true } : held))));
 
 /** Forgets one letter on its way, and leaves the others alone. */
 export const letGo = (hash: string): void => save(HELD, JSON.stringify(heldLetters().filter((held) => held.hash !== hash)));

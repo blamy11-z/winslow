@@ -91,7 +91,7 @@
     // The answer is always the clock's own. While it is on its way the wax already holds.
     const said = await signatureOf(letter.round).then(
       () => '',
-      (error: unknown) => (error instanceof LetterError && error.code === 'TooEarly' ? `Too early. This letter needs key number ${number}, and nobody has it. It will be made on ${longDay(letter.opensAt)}.` : (error as Error).message),
+      (error: unknown) => (error instanceof LetterError && error.code === 'TooEarly' ? `Too early. The key to this letter has not been made yet. It will be number ${number}, on ${longDay(letter.opensAt)}.` : (error as Error).message),
     );
     refused = said;
     clearTimeout(forget);
@@ -198,7 +198,7 @@
         {#if letter}{#key trying}<p class={['label', { on: since >= ARRIVAL }]}>{#if trying}<b>Someone tries the seal</b>today, {longDay(time.now)}{:else}<b>For Emma, from her dad</b><a href="#/l/{letter.id}/{letter.everyone?.link}">Letter {letter.id}</a>, sealed {longDay(letter.sealedAt)}{/if}</p>{/key}{/if}
       {/snippet}
       {#snippet right()}
-        {#if letter}{#key answered}<p class={['label', { on: since >= ARRIVAL }]}>{#if answered}<b class="no">Too early</b><span class="num">Its key is number {letter.round.toLocaleString('en-US')}</span><br /><span class="num">Made so far: {made}</span>{:else}<b>Opens {longDay(letter.opensAt)}</b><span class="num">{togo}</span>{#if !brief}<span class={['cue', { away: scene !== 0 }]}>Scroll to wait</span>{/if}{/if}</p>{/key}{/if}
+        {#if letter}{#key answered}<p class={['label', { on: since >= ARRIVAL }]}>{#if answered}<b class="no">Too early: its key is not made yet</b><span class="num">It will be number {letter.round.toLocaleString('en-US')}</span><br /><span class="num">Made so far: {made}</span>{:else}<b>Opens {longDay(letter.opensAt)}</b><span class="num">{togo}</span>{#if !brief}<span class={['cue', { away: scene !== 0 }]}>Scroll to wait</span>{/if}{/if}</p>{/key}{/if}
       {/snippet}
       {#snippet pocket()}
         <div class={['say', { on: scene === 0 }]} inert={scene !== 0}>
@@ -207,11 +207,11 @@
             <a class="btn" href="#/write">Write a letter <span class="go" aria-hidden="true">→</span></a>
             <button type="button" class="btn quiet" onclick={tryIt}>Try to open this one</button>
           </div>
-          {#if letter}{#key answered}<p class={['which', { no: answered }]}>{#if answered}Too early. Its key is number <span class="num">{letter.round.toLocaleString('en-US')}</span>, and <span class="num">{made}</span> have been made so far.{:else}Letter {letter.id}, for Emma. Opens {longDay(letter.opensAt)}.{#if !brief}{' '}Scroll to wait.{/if}{/if}</p>{/key}{/if}
+          {#if letter}{#key answered}<p class={['which', { no: answered }]}>{#if answered}Too early: its key is not made yet. It will be number <span class="num">{letter.round.toLocaleString('en-US')}</span>. Made so far: <span class="num">{made}</span>.{:else}Letter {letter.id}, for Emma. Opens {longDay(letter.opensAt)}.{#if !brief}{' '}Scroll to wait.{/if}{/if}</p>{/key}{/if}
         </div>
         <div class={['say', { on: scene === 1 }]} aria-hidden={scene !== 1}><p class="year">{year}</p><p>Nobody reads it. Not us, not a court, not her dad.</p></div>
         <div class={['say', { on: scene === 2 }]} aria-hidden={scene !== 2}><p class="year day">{letter ? longDay(letter.opensAt) : ''}</p><p>Emma is eighteen today. The key is made this morning.</p></div>
-        <div class={['say last', { on: scene === 3 }]} aria-hidden={scene !== 3}><p class="year day">And it opens.</p><p>For whoever has the link that her dad gave away.</p></div>
+        <div class={['say last', { on: scene === 3 }]} aria-hidden={scene !== 3}><p class="year day">And it opens.</p><p>For whoever has the link from her dad. We made them both up, so we can show you now.</p></div>
       {/snippet}
       {#snippet sheet()}<div class="letter">{text}</div>{/snippet}
     </Cover>
@@ -237,7 +237,7 @@
   .say { grid-area: 1 / 1; display: grid; justify-items: center; align-content: center; opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0s 0.2s; }
   .say.on { opacity: 1; visibility: visible; transition: opacity 0.45s 0.15s; }
   /* By then the envelope has moved down, and the words go up to the seal. */
-  .last { align-content: start; padding-top: calc(var(--h) * 0.03); }
+  .last { align-content: start; padding-top: calc(var(--h) * 0.015); }
   .say p { color: var(--muted); text-wrap: balance; }
   .say .sub { max-width: 47ch; min-height: 3.1em; font-size: clamp(16px, 1.28vw, 20px); color: color-mix(in srgb, var(--ink) 82%, var(--paper)); text-wrap: balance; }
   .say .no { color: var(--stop); }
@@ -245,7 +245,8 @@
   .say .year { font: 400 calc(var(--h) * 0.2) / 0.95 var(--serif); letter-spacing: -0.045em; color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
   .say .day { font-size: calc(var(--h) * 0.082); line-height: 1.1; letter-spacing: -0.03em; margin-bottom: 12px; }
 
-  .letter { padding: clamp(24px, 4.4vw, 64px) clamp(22px, 4.6vw, 72px); font: 400 clamp(19px, 1.9vw, 30px) / 1.42 var(--serif); letter-spacing: -0.01em; white-space: pre-wrap; }
+  /* As small as the window needs: the words under the open envelope have to stay inside it. */
+  .letter { padding: min(clamp(24px, 4.4vw, 64px), var(--h) * 0.058) clamp(22px, 4.6vw, 72px); font: 400 clamp(17px, min(1.9vw, var(--h) * 0.033), 30px) / 1.42 var(--serif); letter-spacing: -0.01em; white-space: pre-wrap; }
 
   .say .which { display: none; }
 
@@ -258,9 +259,12 @@
     .acts .btn { min-width: 218px; }
     .say .which { display: block; margin-top: 16px; font-size: 14px; min-height: 3.1em; text-wrap: balance; }
     .say .year { font-size: calc(var(--h) * 0.13); }
-    .say .day { font-size: min(9vw, calc(var(--h) * 0.05)); }
+    .say .day { font-size: min(9vw, calc(var(--h) * 0.05)); margin-bottom: 6px; }
+    .last { padding-top: 0; }
+    .last p:last-child { font-size: 15px; line-height: 1.4; }
+    .letter { padding-block: 18px; }
   }
   @media (max-width: 860px) { section { margin-top: -64px; } }
-  @media (max-aspect-ratio: 1) and (max-height: 700px) { .say .which { display: none; } }
+  @media (max-aspect-ratio: 1) and (max-height: 700px) { .say .which { display: none; } .letter { padding-block: 12px; font-size: 16px; } }
   @media (max-aspect-ratio: 1) and (min-width: 600px) { h1 { font-size: min(10vw, calc(var(--h) * 0.076)); } }
 </style>

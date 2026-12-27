@@ -4,15 +4,15 @@
   import { time } from '../lib/state.svelte.ts';
   import Envelope from './Envelope.svelte';
 
-  let { letters }: { letters: { id: number; link: string; title: string; opensAt: number | null }[] } = $props();
-  const under = (opensAt: number | null) => (opensAt === null ? 'Looking it up' : opensAt <= time.now ? 'Ready to be read' : `${left(time.now, opensAt).big} left`);
+  let { letters }: { letters: { id: number; link: string; title: string; opensAt: number | null; read?: boolean }[] } = $props();
+  const under = (opensAt: number | null, read?: boolean) => (opensAt === null ? 'Looking it up' : read ? 'Opened' : opensAt <= time.now ? 'Ready to be read' : `${left(time.now, opensAt).big} left`);
 </script>
 
 <div class="grid">
-  {#each letters as { id, link, title, opensAt } (id)}
-    <a href="#/l/{id}/{link}" class={{ due: opensAt !== null && opensAt <= time.now }}>
+  {#each letters as { id, link, title, opensAt, read } (id)}
+    <a href="#/l/{id}/{link}" class={{ due: !read && opensAt !== null && opensAt <= time.now }}>
       <Envelope {id} {title} line={opensAt === null ? '' : shortDay(opensAt)} />
-      <span class="under">{under(opensAt)}</span>
+      <span class="under">{under(opensAt, read)}</span>
     </a>
   {/each}
 </div>

@@ -23,7 +23,22 @@
   const some = $derived(waiting.length <= SHOWN ? waiting : Array.from({ length: SHOWN }, (_, i) => waiting[Math.round((i * (waiting.length - 1)) / (SHOWN - 1))]!));
 
   $effect(() => {
-    if (['how', 'minute'].includes(route.page)) document.getElementById(route.page)?.scrollIntoView({ behavior: 'instant' });
+    const there = ['how', 'minute'].includes(route.page) && document.getElementById(route.page);
+    if (!there) return;
+    const land = () => there.scrollIntoView({ behavior: 'instant' });
+    land();
+    // What stands above still grows: envelopes measure themselves, letters arrive. Until a hand scrolls, it stays in place.
+    const watch = new ResizeObserver(land);
+    watch.observe(there.parentElement!);
+    const stop = () => watch.disconnect();
+    const hands = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    for (const hand of hands) addEventListener(hand, stop, { once: true, passive: true });
+    const timer = setTimeout(stop, 5000);
+    return () => {
+      stop();
+      clearTimeout(timer);
+      for (const hand of hands) removeEventListener(hand, stop);
+    };
   });
 </script>
 
@@ -55,7 +70,7 @@
     <h2>What it can’t do.</h2>
     <dl>
       <div><dt>Find a link you lost.</dt><dd>The link is half of the key and we never see it. Keep it in two places. Without it nobody opens the letter, and that includes us.</dd></div>
-      <div><dt>Outlive its clock.</dt><dd>If the organizations behind the clock all quit before your day, the letter stays shut. If most of them conspired, they could open it early.</dd></div>
+      <div><dt>Outlive its clock.</dt><dd>If the organizations behind the clock all quit before your day, the letter stays shut. If the people who run more than half of its machines conspired, they could open it early.</dd></div>
       <div><dt>Knock on the door.</dt><dd>No email goes out on the day. You hand over the link yourself: on a printed card, in a calendar, in a safe with the other papers.</dd></div>
       <div><dt>Keep anything real yet.</dt><dd>This is Stellar’s test network. The money is play money, and the whole network is wiped a few times a year. Nobody outside has audited the contract.</dd></div>
     </dl>

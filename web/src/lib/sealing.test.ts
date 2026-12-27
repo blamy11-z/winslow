@@ -47,7 +47,7 @@ test('links survive being written down, and the money key only depends on them',
   expect(linkText(link)).toMatch(/^[\w-]{22}$/);
   expect(linkBytes(linkText(link))).toEqual(link);
   expect(await claimSeed(link)).toEqual(await claimSeed(linkBytes(linkText(link))));
-  for (const broken of ['', 'abc', linkText(link).slice(1), '%%%']) expect(() => linkBytes(broken)).toThrow(/not complete/);
+  for (const broken of ['', 'abc', linkText(link).slice(1), '%%%']) expect(() => linkBytes(broken)).toThrow(/does not open this letter/);
 });
 
 test('rounds and moments match', () => {

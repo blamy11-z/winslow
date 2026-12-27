@@ -34,4 +34,9 @@
     .short { display: inline; }
     .name { font-size: 19px; }
   }
+  @media (max-width: 380px) {
+    nav { gap: 13px; }
+    .name { gap: 8px; }
+    .write { padding-inline: 14px; }
+  }
 </style>

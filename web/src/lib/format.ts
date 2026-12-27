@@ -5,6 +5,8 @@ export const usd = (cents: number): string =>
 export const day = (ms: number): string => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 /** Without the year when it is this one: Dec 24, or Dec 24, 2027. */
 export const shortDay = (ms: number): string => (new Date(ms).getFullYear() === new Date().getFullYear() ? new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : day(ms));
+/** For the narrowest places: Dec 24, or Dec 2027. */
+export const month = (ms: number): string => (new Date(ms).getFullYear() === new Date().getFullYear() ? shortDay(ms) : new Date(ms).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }));
 export const longDay = (ms: number): string => new Date(ms).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 export const when = (ms: number): string => new Date(ms).toLocaleString('en-US', { month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 

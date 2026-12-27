@@ -10,7 +10,7 @@
   import { MOMENTS, REASONS, forField, momentOf, type Choice } from '../lib/presets.ts';
   import { go } from '../lib/router.svelte.ts';
   import { MAX_SEALED, type Picture } from '../lib/sealing.ts';
-  import { LOOK_FOR, board, complain, held, loadBoard, refreshMe, say, time } from '../lib/state.svelte.ts';
+  import { LOOK_FOR, board, complain, held, loadBoard, owed, refreshMe, say, time } from '../lib/state.svelte.ts';
   import Cover from '../parts/Cover.svelte';
   import Title from '../parts/Title.svelte';
   import Voice from '../parts/Voice.svelte';
@@ -154,8 +154,11 @@
       dropDraft();
       void loadBoard();
       void refreshMe();
-      if (made.unpaid) say(`The letter is sealed, but the money did not go in. ${made.unpaid.message}`, { bad: true });
-      else say('Sealed. Nobody can open it now, and that includes you.', { hash: made.hash });
+      if (made.unpaid?.code === 'Lost') say(`The letter is sealed. The connection broke before we heard whether its ${usd(cents)} went in. Reload this page to see.`, { bad: true });
+      else if (made.unpaid) {
+        Object.assign(owed, { id: made.id, cents });
+        say(`The letter is sealed, but its ${usd(cents)} did not go in. ${made.unpaid.message}`, { bad: true });
+      } else say('Sealed. Nobody can open it now, and that includes you.', { hash: made.hash });
       if (here) go(`l/${made.id}/${made.link}`);
     } catch (error) {
       complain(error);
@@ -224,7 +227,7 @@
           <button type="button" aria-pressed={everyone} onclick={() => (everyone = true)}>Everyone</button>
         </div>
         {#if everyone}<label class="field own"><span>Title, visible from today</span><input type="text" dir="auto" bind:value={title} maxlength="70" placeholder="I called it" autocomplete="off" /></label>{/if}
-        <p class="muted small">{everyone ? 'Until the day comes, everyone sees the title, the day and the two names.' : cents ? 'Until the day comes, whoever has the link sees the two names, the day and the sum inside.' : 'Until the day comes, whoever has the link sees the two names and the day.'}</p>
+        <p class="muted small">{everyone ? 'Until the day comes, everyone sees the title, the day and the two names.' : cents ? 'Until the day comes, only the link shows the two names. The day and the sum stand on the public ledger.' : 'Until the day comes, only the link shows the two names. The day stands on the public ledger.'}</p>
       </fieldset>
 
       <p class={['hint', { looking }]} role="status" bind:this={hint}>{looking ? 'The last letter you sealed is still on its way. One moment.' : asked ? missing : ''}</p>

@@ -6,7 +6,7 @@ import { LetterError, rule, trouble } from './errors.ts';
 import { toCents, toUnits } from './money.ts';
 import { NETWORK, ask, entries, fund, instanceOf, online, send, stored, storedUnder, type Call, type Sent } from './network.ts';
 import { claimSeed, linkBytes, linkText, newLink, open, readOutside, seal, MAX_SEALED, type Content, type Outside } from './sealing.ts';
-import { heldLetters, holdLetter, keepLetter, letGo, openWallet, wallet } from './wallet.ts';
+import { heldLetters, holdLetter, keepLetter, letGo, nowPaying, openWallet, wallet } from './wallet.ts';
 
 export interface Letter {
   id: number;
@@ -260,7 +260,7 @@ export function sealLetter(draft: Draft, step: (now: 'wallet' | 'locks' | 'ledge
     const readers = draft.title ? list([symbol('Everyone'), struct({ title: text(draft.title), secret: bytes(link) })]) : list([symbol('Link')]);
     const sealing = struct({ round: u64(round), claim_key: bytes(claim.rawPublicKey()), readers });
     const print = hex(await digest(sealed));
-    holdLetter({ hash: print, link: linkText(link), ...draft.outside, writer: me.publicKey(), after: await countLetters(), at: Date.now() });
+    holdLetter({ hash: print, link: linkText(link), ...draft.outside, writer: me.publicKey(), after: await countLetters(), at: Date.now(), gift: draft.gift });
     const { hash, value } = await send(me, letters('seal', who(me.publicKey()), sealing, bytes(sealed))).catch((error: unknown) => {
       // Only after a lost answer may the letter still be there. `findHeld` looks for it later.
       if (!(error instanceof LetterError && error.code === 'Lost')) letGo(print);
@@ -268,26 +268,37 @@ export function sealLetter(draft: Draft, step: (now: 'wallet' | 'locks' | 'ledge
     });
     const made: Sealed = { id: value as number, link: linkText(link), hash };
     keepLetter({ id: made.id, link: made.link, ...draft.outside, mine: true });
-    letGo(print);
     if (draft.gift > 0) {
       step('money');
+      nowPaying(print);
       await send(me, letters('give', u32(made.id), who(me.publicKey()), i128(toUnits(draft.gift)))).catch((error: unknown) => {
         made.unpaid = error instanceof LetterError ? error : trouble('Unexpected');
       });
     }
+    letGo(print);
     return made;
   });
 }
 
 /** A signed call is dropped by the network after 90 seconds. Past this, a letter that is not there never will be. */
 const ON_ITS_WAY = 300_000;
+/** Money that was sent can still arrive for this long after a letter. Only then is it known to be missing. */
+const STILL_PAYING = 95_000;
+
+export interface Arrived {
+  id: number;
+  link: string;
+  opensAt: number;
+  /** Money that was meant to be inside and is not, in cents. */
+  missing: number;
+}
 
 /**
  * Looks for letters that were on their way when the page was closed, and puts those that arrived under Yours. A link
  * is only forgotten once every letter sealed since has been looked at; when the network does not answer, it stays.
  */
-export async function findHeld(): Promise<{ id: number; link: string }[]> {
-  const arrived: { id: number; link: string }[] = [];
+export async function findHeld(): Promise<Arrived[]> {
+  const arrived: Arrived[] = [];
   for (const held of heldLetters()) {
     const late = Date.now() - held.at > ON_ITS_WAY;
     const count = await countLetters();
@@ -295,7 +306,9 @@ export async function findHeld(): Promise<{ id: number; link: string }[]> {
     const letter = (await readLetters(since)).find(({ hash, from }) => hash === held.hash && from === held.writer);
     if (letter) {
       keepLetter({ id: letter.id, link: held.link, to: held.to, from: held.from, mine: true });
-      arrived.push({ id: letter.id, link: held.link });
+      const missing = letter.amount || letter.taken ? 0 : (held.gift ?? 0);
+      if (missing && held.paying && Date.now() - held.at < STILL_PAYING) continue;
+      arrived.push({ id: letter.id, link: held.link, opensAt: letter.opensAt, missing });
     }
     if (letter || late) letGo(held.hash);
   }

@@ -11,7 +11,7 @@
 <main class="wrap page">
   <div class="top">
     <h1>Open letters.</h1>
-    <p class="muted">Sealed for everyone. Until its day comes, nobody knows what one says, except the person who wrote it. The first ones are examples of ours; the people in them are made up.</p>
+    <p class="muted">Sealed for everyone. Until its day comes, only the person who wrote a letter knows what it says. We wrote the first ones ourselves, as examples, and the people in them are made up.</p>
   </div>
   {#if !board.live}<p class="old">We cannot reach the network right now, so this list may be a little old.</p>{/if}
 
