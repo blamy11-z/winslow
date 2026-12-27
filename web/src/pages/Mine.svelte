@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { desk } from '../lib/desk.svelte.ts';
+  import { desk } from '../lib/desk.svelte.ts';
   import { usd } from '../lib/format.ts';
   import { readLetters, type Letter } from '../lib/letters.ts';
   import { complain, held, me, refreshMe, time } from '../lib/state.svelte.ts';
@@ -10,8 +10,8 @@
   let found = $state.raw<Letter[]>([]);
   /** Once more when a letter that was still being sealed is done. */
   $effect(() => {
-    if (desk.sealing || held.since < 0) return;
-    void refreshMe();
+    void held.since;
+    if (!desk.sealing) void refreshMe();
     const now = keptLetters();
     kept = now;
     readLetters(now.map((one) => one.id)).then((letters) => (found = letters), complain);

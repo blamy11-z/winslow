@@ -4,7 +4,7 @@
 
 <div class={['note', { on: note.on, bad: note.bad }]} role="status">
   <span>{note.text}</span>
-  {#if note.page}<a href="#/{note.page}" onclick={() => (note.on = false)}>Go to the letter</a>{/if}
+  {#if note.page}<a href="#/{note.page}" onclick={() => (note.on = false)}>{note.page.startsWith('write') ? 'Back to the letter' : 'Go to the letter'}</a>{/if}
   {#if note.link}<a href={note.link} target="_blank" rel="noreferrer">See it on Stellar</a>{/if}
 </div>
 
