@@ -212,7 +212,7 @@
         <div class={['say', { on: scene === 2 }]} aria-hidden={scene !== 2}><p class="year day">{letter ? longDay(letter.opensAt) : ''}</p><p>Emma is eighteen today. The key is made this morning.</p></div>
         <div class={['say last', { on: scene === 3 }]} aria-hidden={scene !== 3}><p class="year day">And it opens.</p><p>For whoever has the link from her dad. We made them both up, so we can show you now.</p></div>
       {/snippet}
-      {#snippet sheet()}<div class="letter">{text}</div>{/snippet}
+      {#snippet sheet()}<div class="letter">{#each text.split('\n\n') as part, i (i)}<p>{part}</p>{/each}</div>{/snippet}
     </Cover>
   </div>
 </section>
@@ -246,6 +246,8 @@
 
   /* As small as the window needs: the words under the open envelope have to stay inside it. */
   .letter { padding: min(clamp(24px, 4.4vw, 64px), var(--h) * 0.058) clamp(22px, 4.6vw, 72px); font: 400 clamp(17px, min(1.9vw, var(--h) * 0.033), 30px) / 1.42 var(--serif); letter-spacing: -0.01em; white-space: pre-wrap; }
+
+  .letter p + p { margin-top: 1.42em; }
 
   .say .which { display: none; }
 

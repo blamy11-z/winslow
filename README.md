@@ -88,7 +88,7 @@ One letter from beginning to end, from a run of `npm run smoke` on December 22, 
 - **Outlive its clock.** If the organizations behind drand stop before the day, nobody gets the key. If more than half of their machines worked together, they could make it early. When quicknet started, that was [12 of 22](https://docs.drand.love/blog/2023/10/16/quicknet-is-live/).
 - **Remind anyone.** There is no server, so no email. The site offers a calendar file and a card to print.
 - **Hide everything.** Who sealed a letter, when, for which day, how much money is inside and roughly how long it is are public. A public letter cannot hold money, because its secret is known to all.
-- **Keep anything real yet.** This is the test network: the dollars are play money, and [the network is wiped](https://developers.stellar.org/docs/networks#testnet-and-futurenet-data-reset) two to four times a year, with the letters in it. No one outside has audited the contract or the encryption.
+- **Keep anything real yet.** This is the test network: the dollars are play money, and [the network is wiped](https://developers.stellar.org/docs/networks#testnet-and-futurenet-data-reset) two to four times a year, with the letters in it. An opened letter can be saved as one file, with its photo and voice inside. No one outside has audited the contract or the encryption.
 
 ## What comes next
 
