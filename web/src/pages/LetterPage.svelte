@@ -1,11 +1,13 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
+  import { SHUT } from '../lib/cover.ts';
   import { calendarFile, download } from '../lib/calendar.ts';
   import { signatureOf } from '../lib/clock.ts';
   import { LetterError, trouble } from '../lib/errors.ts';
-  import { left, shortDay, usd, when } from '../lib/format.ts';
+  import { left, longDay, usd, when } from '../lib/format.ts';
   import { explorer, giveBack, giveMoney, isKept, keepSignature, openLetter, outsideOf, readLetter, takeMoney, type Letter } from '../lib/letters.ts';
   import { mediaUrl } from '../lib/media.ts';
+  import { Motion } from '../lib/motion.svelte.ts';
   import { NETWORK } from '../lib/network.ts';
   import { printCard } from '../lib/print.ts';
   import { linkTo } from '../lib/router.svelte.ts';
@@ -13,7 +15,8 @@
   import { board, complain, me, refreshMe, say, time } from '../lib/state.svelte.ts';
   import { keepLetter, keptLetters } from '../lib/wallet.ts';
   import { copy } from '../parts/copy.ts';
-  import Envelope from '../parts/Envelope.svelte';
+  import Cover from '../parts/Cover.svelte';
+  import Title from '../parts/Title.svelte';
   import Qr from '../parts/Qr.svelte';
   import Voice from '../parts/Voice.svelte';
 
@@ -30,15 +33,21 @@
   let content = $state<Content>();
   let opening = $state(false);
   let paper = $state<HTMLElement>();
-  /** The first words, while the sheet comes out of the envelope. */
-  let peek = $state('');
+  /** The envelope is open and the sheet is out: now there is time to read. */
+  let out = $state(false);
+  const motion = new Motion(SHUT);
+  let room = $state(0.2);
+  let tall = $state(0);
+  const pose = $derived({ ...motion.pose, drop: motion.pose.drop * room });
   let refused = $state('');
   let working = $state('');
   let saved = $state(false);
   let gone = false;
-  onDestroy(() => (gone = true));
+  onDestroy(() => {
+    gone = true;
+    motion.stop();
+  });
 
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
   /** The history and the clock's relays are a few seconds behind. Only that is worth waiting for. */
   async function patiently<T>(step: () => Promise<T>): Promise<T> {
@@ -82,13 +91,15 @@
     if (!letter || opening) return;
     opening = true;
     try {
-      const [inside] = await Promise.all([patiently(() => openLetter(letter!, link)), pause(calm ? 0 : 500)]);
-      // The seal breaks, the flap goes up, the sheet comes out. Then there is time to read.
-      peek = inside.text || 'Something is inside.';
-      await pause(calm ? 0 : 2300);
-      content = inside;
-      scrollTo({ top: 0, behavior: 'instant' });
+      content = await patiently(() => openLetter(letter!, link));
       await tick();
+      // A photo has its height only once it is there, and the envelope has to make room for it.
+      await Promise.all([...(paper?.querySelectorAll('img') ?? [])].map((one) => one.decode().catch(() => {})));
+      scrollTo({ top: 0, behavior: 'instant' });
+      // The seal breaks, the flap goes up, the sheet comes out.
+      await motion.open();
+      if (gone) return;
+      out = true;
       paper?.focus({ preventScroll: true });
       saved = await isKept(letter.round).catch(() => false);
     } catch (error) {
@@ -102,7 +113,7 @@
       await signatureOf(letter!.round);
       throw trouble('Unexpected');
     } catch (error) {
-      refused = error instanceof LetterError && error.code === 'TooEarly' ? `Refused. It needs the clock’s signature number ${letter!.round.toLocaleString('en-US')}, and that does not exist yet.` : (error as Error).message;
+      refused = error instanceof LetterError && error.code === 'TooEarly' ? `Too early. It needs key number ${letter!.round.toLocaleString('en-US')}, and nobody has that. It will be made on ${longDay(letter!.opensAt)}.` : (error as Error).message;
     }
   }
 
@@ -131,166 +142,161 @@
     if (await act('give', () => giveMoney(id, cents), `${usd(cents)} is in the letter.`)) giving = false;
   }
   const inside = $derived(letter ? letter.amount : 0);
+  /** The name stands on the sheet while it is written, so it is there when it is read. Unless the letter greets by itself. */
+  const greeting = $derived(letter?.everyone || !outside?.to || /^\s*(dear|hi|hey|hello)\b/i.test(content?.text ?? '') ? '' : `Dear ${outside.to},`);
+  let stage = $state<HTMLElement>();
+  /** The button does what a hand on the seal does. */
+  const pull = () => stage?.querySelector<HTMLButtonElement>('.wax')?.click();
+  /** Whoever sealed it needs the link more than anything else on this page. */
+  const handOver = $derived(mine && !due && !wrong && Boolean(link) && !letter?.everyone);
 </script>
 
-<main class="wrap page">
+<main>
   {#if problem && !letter}
-    <div class="lost">
+    <div class="wrap page lost">
       <h1>{Number.isInteger(id) ? 'This letter did not come up.' : 'This is not a letter.'}</h1>
       <p>{problem}</p>
       <div class="acts"><button type="button" class="btn" onclick={load}>Try again</button><a class="btn quiet" href="#/everyone">Open letters</a></div>
     </div>
-  {:else if letter && content}
-    <article>
-      <div class="lying"><Envelope {id} flap={0} out={0} seal={0} /></div>
-      <div class="inside">
-        <div class="paper" bind:this={paper} tabindex="-1">
-          <p class="small muted">{outside?.to ? `To ${outside.to}. ` : ''}Sealed {when(letter.sealedAt)}{letter.everyone ? `, “${letter.everyone.title}”` : ''}</p>
-          {#if content.text}<div dir="auto" class={['words', { few: content.text.length < 240 }]}>{content.text}</div>{/if}
-          {#if photo}<img src={photo} alt="Sealed with the letter" />{/if}
-          {#if voice}<Voice src={voice} />{/if}
-          {#if outside?.from}<p dir="auto" class="signed">{outside.from}</p>{/if}
-        </div>
-        {#if inside > 0 && !letter.taken}
-          <div class="money">
-            <div><b class="sum">{usd(inside)}</b><p class="muted small">{letter.gifts > 1 ? 'Put in over time.' : 'It was sealed inside with the letter.'} Play money.</p></div>
-            <button type="button" class="btn" disabled={Boolean(working)} onclick={() => act('take', () => takeMoney(id, link), `${usd(inside)} is in your wallet.`)}>{working === 'take' ? 'Taking it out…' : 'Take it out'}</button>
-          </div>
-        {:else if letter.taken}<p class="muted">The money that was inside has been taken out.</p>{/if}
-        <div class="after small">
-          <p>{#if saved}The contract keeps the signature that opened this letter, so it can be read even if the clock is switched off.{:else}You can leave the signature that opened this letter in the contract. Then it can be read even if the clock is switched off one day.{/if}</p>
-          {#if !saved}<button type="button" class="btn quiet slim" disabled={Boolean(working)} onclick={async () => { if (await act('keep', () => keepSignature(letter!.round), 'The contract checked the signature and keeps it.')) saved = true; }}>{working === 'keep' ? 'Leaving it…' : 'Leave it there'}</button>{/if}
-        </div>
-      </div>
-    </article>
-  {:else if letter && wait}
-    <div class="shut">
-      <div class={['cover', { up: peek }]}>
-        <Envelope {id} {title} line={shortDay(letter.opensAt)} flap={peek ? 0 : 1} out={peek ? 1 : 0} seal={peek ? 0 : 1} smooth>
-          {#snippet sheet()}<span dir="auto" class="peek">{peek.slice(0, 500)}</span>{/snippet}
-        </Envelope>
-      </div>
-      <div class="side">
-        {#if !link}
-          <p class="muted">Letter {id}</p>
-          <h1 class="big">Private.</h1>
-          <p class="rest">{due ? 'It can be opened since' : 'It opens on'} {when(letter.opensAt)}, and only with its whole link. This address is missing the second half.</p>
-        {:else if wrong}
-          <p class="muted">Letter {id}</p>
-          <h1 class="big">Wrong link.</h1>
-          <p class="rest">{problem}</p>
-        {:else if due}
-          <p class="muted">{letter.everyone ? 'For everyone' : outside?.to ? `For ${outside.to}` : 'For you'}{outside?.from ? `, from ${outside.from}` : ''}</p>
-          <h1 class="big">It’s time.</h1>
-          <p class="rest">Sealed {when(letter.sealedAt)}. The clock has signed {when(letter.opensAt)}.{inside > 0 && !letter.taken ? ` There is ${usd(inside)} inside.` : ''}</p>
-          {#if problem}<p class="no">{problem}</p>{/if}
-          <div class="acts"><button type="button" class="btn" onclick={open} disabled={opening}>{opening ? 'Opening…' : 'Open the letter'}</button></div>
-        {:else}
-          <p class="muted">It opens in</p>
-          <h1 class="big num">{wait.big}</h1>
-          <p class="rest">{#if wait.rest}and <span class="num">{wait.rest}</span>, on{/if} {when(letter.opensAt)}.</p>
-          <p class="refused" role="status">{refused}</p>
-          <div class="acts">
-            <button type="button" class="btn quiet" onclick={tooEarly}>Try to open it now</button>
-            <button type="button" class="btn quiet" onclick={() => download('letter.ics', calendarFile(id, `Open the letter: ${title}`, url, letter!.opensAt), 'text/calendar')}>Put it in a calendar</button>
-          </div>
-        {/if}
+  {:else}
+    <div class={['stage', { out }]} bind:this={stage} style:margin-bottom="{content ? room * tall : 0}px">
+      <Cover id={Number.isInteger(id) ? id : 0} {pose} high={84} more={content ? room * tall : 0} bind:room bind:tall onpull={letter && link && !wrong ? () => (due ? void open() : void tooEarly()) : undefined}>
+        {#snippet flap()}{#if letter || outside}<Title text={title} from={outside?.from ?? ''} />{/if}{/snippet}
 
-        {#if link && !due && !wrong}
-          <div class="rows facts">
-            {#if !letter.everyone}
-              <div class="gift">
-                <span>Money inside</span>
-                {#if giving}
-                  <form onsubmit={(e) => { e.preventDefault(); void give(); }}><label>$<input type="number" bind:value={amount} min="0.01" max="500" step="0.01" inputmode="decimal" aria-label="How much to put in, in dollars" /></label><button class="btn slim" disabled={Boolean(working)}>{working === 'give' ? 'Putting it in…' : 'Put it in'}</button></form>
-                {:else}<span><b class="num">{usd(inside)}</b> <button type="button" class="link add" onclick={() => (giving = true)}>{inside ? 'Add more' : 'Add some'}</button></span>{/if}
+        {#snippet pocket()}
+          <div class="say">
+            {#if !letter || !wait}
+              <p>Looking for letter {id}…</p>
+            {:else if content}
+              {#if out}
+                {#if inside > 0 && !letter.taken}
+                  <p class="big num">{usd(inside)}</p>
+                  <p>{letter.gifts > 1 ? 'Put in over time.' : 'It was sealed inside with the letter.'} Play money.</p>
+                  <div class="acts"><button type="button" class="btn" disabled={Boolean(working)} onclick={() => act('take', () => takeMoney(id, link), `${usd(inside)} is in your wallet.`)}>{working === 'take' ? 'Taking it out…' : 'Take it out'}</button></div>
+                {:else if letter.taken}<p>The money that was inside has been taken out.</p>{/if}
+                <p class="after">{#if saved}The contract keeps the signature that opened this letter, so it can be read even if the clock is switched off.{:else}You can leave the signature that opened this letter in the contract. Then it can be read even if the clock is switched off one day.{/if}</p>
+                {#if !saved}<button type="button" class="btn quiet slim" disabled={Boolean(working)} onclick={async () => { if (await act('keep', () => keepSignature(letter!.round), 'The contract checked the signature and keeps it.')) saved = true; }}>{working === 'keep' ? 'Leaving it…' : 'Leave it there'}</button>{/if}
+              {/if}
+            {:else if !link}
+              <p class="big">Private.</p>
+              <p>{due ? 'It can be opened since' : 'It opens on'} {when(letter.opensAt)}, and only with its whole link. This address is missing the second half.</p>
+            {:else if wrong}
+              <p class="big">Wrong link.</p>
+              <p>{problem}</p>
+            {:else if due}
+              <p class="big">It’s time.</p>
+              <p>The clock has signed {when(letter.opensAt)}.{inside > 0 && !letter.taken ? ` There is ${usd(inside)} inside.` : ''}{#if problem}{' '}<span class="no">{problem}</span>{/if}</p>
+              <div class="acts"><button type="button" class="btn" onclick={open} disabled={opening}>{opening ? 'Opening…' : 'Open the letter'}</button></div>
+            {:else}
+              <p class="big num">{wait.big}</p>
+              <p class={['wait', { no: refused }]} role="status">{#if refused}{refused}{:else if handOver}Until {when(letter.opensAt)}. The link is the only way in, and we do not have a copy.{:else}{#if wait.rest}and <span class="num">{wait.rest}</span>,{' '}{/if}until{' '}{when(letter.opensAt)}{/if}</p>
+              <div class="acts">
+                {#if handOver}<button type="button" class="btn" onclick={() => copy(url, 'The link is copied.')}>Copy the link</button>{/if}
+                <button type="button" class="btn quiet" onclick={pull}>Try to open it now</button>
               </div>
             {/if}
-            <div><span>Sealed</span><span>{when(letter.sealedAt)}</span></div>
-            <div><span>Kept by</span><a href="{NETWORK.explorer}/ledger/{letter.ledger}" target="_blank" rel="noreferrer">Stellar, ledger {letter.ledger.toLocaleString('en-US')}</a></div>
           </div>
-        {/if}
-      </div>
+        {/snippet}
+
+        {#snippet sheet()}
+          {#if content}
+            <div class="paper" bind:this={paper} tabindex="-1">
+              {#if greeting}<p dir="auto" class="dear">{greeting}</p>{/if}
+              {#if content.text}<div dir="auto" class={['words', { few: content.text.length < 240 }]}>{content.text}</div>{/if}
+              {#if photo}<img src={photo} alt="Sealed with the letter" />{/if}
+              {#if voice}<Voice src={voice} />{/if}
+              <p class="signed"><span dir="auto">{outside?.from ?? ''}</span><span>Sealed {longDay(letter!.sealedAt)}</span></p>
+            </div>
+          {/if}
+        {/snippet}
+      </Cover>
     </div>
 
-    {#if link && !due && !wrong && mine && !letter.everyone}
-      <section class="keep">
-        <div class="qr"><Qr text={url} label="The link of this letter as a QR code" /></div>
+    {#if letter && link && !wrong && !content}
+      <div class="wrap facts">
+        <div><span>Sealed</span><span>{when(letter.sealedAt)}</span></div>
+        <div><span>Kept by</span><a href="{NETWORK.explorer}/ledger/{letter.ledger}" target="_blank" rel="noreferrer">Stellar, ledger {letter.ledger.toLocaleString('en-US')}</a></div>
+        {#if !letter.everyone}
+          <div>
+            <span>Money inside</span>
+            {#if giving && !due}
+              <form onsubmit={(e) => { e.preventDefault(); void give(); }}><label>$<input type="number" bind:value={amount} min="0.01" max="500" step="0.01" inputmode="decimal" aria-label="How much to put in, in dollars" /></label><button class="btn slim" disabled={Boolean(working)}>{working === 'give' ? 'Putting it in…' : 'Put it in'}</button></form>
+            {:else}<span><b class="num">{usd(inside)}</b>{#if !due} <button type="button" class="link add" onclick={() => (giving = true)}>{inside ? 'Add more' : 'Add some'}</button>{/if}</span>{/if}
+          </div>
+        {/if}
+        {#if !due}<div><span>On the day</span><button type="button" class="link" onclick={() => download('letter.ics', calendarFile(id, `Open the letter: ${title}`, url, letter!.opensAt), 'text/calendar')}>Put it in a calendar</button></div>{/if}
+      </div>
+    {/if}
+
+    {#if handOver && letter}
+      <section class="wrap keep">
         <div>
           <h2>This link is the only way in.</h2>
           <p class="muted">We do not have a copy. Send it, print it, or do both. Someone who finds it early sees who wrote it, who it is for, when it opens and how much money is inside. Not a word of the letter.</p>
-          <div class="acts">
-            <button type="button" class="btn" onclick={() => copy(url, 'The link is copied.')}>Copy the link</button>
-            <button type="button" class="btn quiet" onclick={() => printCard({ id, title, url, opensAt: letter!.opensAt })}>Print a card</button>
-          </div>
+          <div class="acts"><button type="button" class="btn quiet" onclick={() => printCard({ id, title, url, opensAt: letter!.opensAt })}>Print a card</button></div>
         </div>
+        <div class="qr"><Qr text={url} label="The link of this letter as a QR code" /></div>
       </section>
     {/if}
-    {#if unclaimed && mine}
-      <section class="keep back"><div></div><div><p>Nobody took the {usd(inside)} for a year.</p><div class="acts"><button type="button" class="btn quiet" disabled={Boolean(working)} onclick={() => act('back', () => giveBack(id), `${usd(inside)} is back with you.`)}>Take it back</button></div></div></section>
+    {#if letter && unclaimed && mine && !content}
+      <section class="wrap back"><p>Nobody took the {usd(inside)} for a year.</p><button type="button" class="btn quiet" disabled={Boolean(working)} onclick={() => act('back', () => giveBack(id), `${usd(inside)} is back with you.`)}>Take it back</button></section>
     {/if}
-  {:else}
-    <div class="shut"><div class="cover"><Envelope id={Number.isInteger(id) ? id : 0} /></div><div class="side"><p class="muted">Looking for letter {id}…</p></div></div>
   {/if}
 </main>
 
 <style>
-  .shut { --w: min(41vw, 74svh, 640px); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 48px clamp(40px, 5.6vw, 100px); align-items: center; }
-  .cover { justify-self: center; animation: arrive 0.9s var(--ease); transition: transform 0.9s var(--ease); }
-  /* Makes room above for the flap and the sheet. */
-  .up { transform: translateY(calc(var(--w) * 0.18)) scale(0.84); transform-origin: 50% 100%; }
-  @keyframes arrive { from { transform: translateY(60px) rotate(-3deg); opacity: 0; } }
-  .peek { display: block; font: 400 calc(var(--w) * 0.042)/1.4 var(--hand); color: #2a211b; white-space: pre-wrap; }
-  .big { font-size: clamp(60px, 8.6vw, 150px); letter-spacing: -0.055em; margin: 6px 0 18px -0.05em; }
-  .rest { font-size: clamp(18px, 1.4vw, 21px); max-width: 44ch; }
-  .refused { color: var(--stop); font-weight: 500; max-width: 48ch; }
-  .refused:not(:empty) { margin-top: 16px; }
-  .no { margin-top: 16px; color: var(--stop); }
-  .acts { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 28px; }
-  .facts { margin-top: 44px; max-width: 640px; }
-  .facts > * > :first-child { color: var(--muted); }
-  .facts a { padding-block: 11px; margin-block: -11px; }
-  .facts > *:first-child { border-top: 1px solid var(--line); padding-top: 15px; }
-  .add { margin-left: 10px; }
-  .gift form { display: flex; align-items: center; gap: 12px; }
-  .gift input { width: 4.5em; height: 44px; margin-left: 4px; border: 0; border-bottom: 1px solid var(--line-strong); background: none; outline: none; appearance: textfield; }
-  .gift input:focus { border-color: var(--ink); }
-  .gift input::-webkit-inner-spin-button { display: none; }
+  .stage { height: 100svh; min-height: 560px; margin-top: -72px; }
+  .say { display: grid; justify-items: center; padding-inline: 20px; }
+  .say p { max-width: 52ch; color: var(--muted); text-wrap: balance; }
+  .say .big { font: 400 calc(var(--h) * 0.094) / 1.05 var(--serif); letter-spacing: -0.035em; color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
+  .say .big + p { margin-top: 10px; }
+  .say .wait { min-height: 3.1em; }
+  .say .no, .no { color: var(--stop); }
+  .say .after { margin-top: 26px; font-size: 15px; }
+  .say .after + .btn { margin-top: 16px; }
+  .acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: clamp(10px, 2svh, 22px); }
 
-  .keep { --w: min(41vw, 74svh, 640px); display: grid; grid-template-columns: var(--w) minmax(0, 1fr); gap: 40px clamp(40px, 5.6vw, 100px); align-items: center; margin-top: var(--section); }
-  .keep h2 { font-size: clamp(32px, 3.6vw, 60px); }
-  .keep p { margin-top: 18px; max-width: 46ch; }
-  .qr { justify-self: center; width: clamp(200px, 20vw, 300px); }
-  .back { margin-top: 48px; }
-
-  article { --w: clamp(170px, 21vw, 350px); display: grid; grid-template-columns: var(--w) minmax(0, 820px); gap: 40px clamp(36px, 5vw, 90px); align-items: start; }
-  .lying { position: sticky; top: 32px; padding-top: calc(var(--w) * 0.54); transform: rotate(-4deg); }
-  .inside { display: grid; gap: 34px; animation: appear 0.9s var(--ease) backwards; }
-  @keyframes appear { from { opacity: 0; transform: translateY(34px); } }
+  .paper { display: grid; gap: clamp(26px, 2.6vw, 42px); padding: clamp(26px, 4.4vw, 68px) clamp(22px, 4.6vw, 72px); }
   .paper:focus { outline: none; }
-  .paper { display: grid; gap: clamp(26px, 2.6vw, 42px); padding: clamp(26px, 4vw, 72px); border-radius: 5px; background: linear-gradient(#fffdf7, #faf4e8); box-shadow: 0 1px 2px rgb(40 24 10 / 0.12), 0 34px 54px -30px rgb(40 24 10 / 0.42); }
-  .words { font: 400 clamp(20px, 1.5vw, 25px)/1.55 var(--hand); white-space: pre-wrap; overflow-wrap: anywhere; }
-  .few { font-size: clamp(25px, 2.3vw, 38px); line-height: 1.3; letter-spacing: -0.012em; }
-  .signed { font: 401 italic 24px/1.2 var(--hand); }
-  .paper img { max-width: 100%; max-height: 80svh; border-radius: 4px; }
-  .money { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 0 4px; }
-  .sum { display: block; font-size: clamp(44px, 4.4vw, 68px); line-height: 1; letter-spacing: -0.045em; }
-  .money p { margin-top: 8px; }
-  .after { display: flex; justify-content: space-between; align-items: center; gap: 28px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--muted); }
-  .after .btn { flex: none; }
+  .words { font: 400 clamp(19px, 1.45vw, 23px) / 1.58 var(--serif); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .dear { font: 400 clamp(26px, 2.5vw, 40px) / 1.2 var(--serif); letter-spacing: -0.025em; }
+  .few { font-size: clamp(22px, 2vw, 31px); line-height: 1.42; letter-spacing: -0.01em; }
+  .signed { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px; font-size: 15px; color: var(--faded); }
+  .signed span:first-child { color: var(--dark); font-weight: 500; }
+  .paper img { justify-self: center; max-width: 100%; max-height: 80svh; border-radius: 3px; }
+
+  .facts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 26px 48px; padding-block: clamp(30px, 4vw, 56px); }
+  .facts > div > :first-child { display: block; margin-bottom: 4px; font-size: 15px; color: var(--muted); }
+  .add { margin-left: 10px; }
+  .facts form { display: flex; align-items: center; gap: 12px; }
+  .facts input { width: 4.5em; height: 44px; margin-left: 4px; border: 0; border-bottom: 1px solid var(--line-strong); background: none; outline: none; appearance: textfield; }
+  .facts input:focus { border-color: var(--ink); }
+  .facts input::-webkit-inner-spin-button { display: none; }
+
+  .keep { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 40px clamp(40px, 6vw, 110px); align-items: center; padding-block: clamp(48px, 7vw, 110px) var(--section); }
+  .keep p { margin-top: 20px; max-width: 48ch; }
+  .keep .acts { justify-content: flex-start; margin-top: 30px; }
+  .qr { justify-self: end; width: clamp(200px, 20vw, 290px); }
+  .back { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 32px; padding-bottom: var(--section); }
 
   .lost h1 { max-width: 14ch; }
-  .lost p { margin-top: 22px; max-width: 46ch; }
+  .lost p { margin-top: 22px; max-width: 46ch; color: var(--muted); }
+  .lost .acts { justify-content: flex-start; margin-top: 30px; }
 
+  @media (max-aspect-ratio: 1) {
+    .say .big { font-size: min(14vw, calc(var(--h) * 0.074)); }
+    .say .wait { min-height: 0; }
+    .say .acts { flex-wrap: nowrap; gap: 8px; }
+    .say .acts .btn { padding-inline: 15px; font-size: 16px; white-space: nowrap; }
+  }
   @media (max-width: 860px) {
-    .shut, .keep, article { grid-template-columns: minmax(0, 1fr); }
-    .shut { --w: calc(100vw - 2 * var(--gut)); gap: 34px; }
-    .up { transform: none; margin-top: calc(var(--w) * 0.52); }
+    .stage { margin-top: -64px; }
+    .keep { grid-template-columns: minmax(0, 1fr); }
     .qr { justify-self: start; }
-    .lying { display: none; }
-    .big { font-size: 18.5vw; }
-    .acts .btn { flex: 1; }
-    .facts > * { flex-wrap: wrap; gap: 4px 20px; }
-    .money, .after { flex-direction: column; align-items: stretch; }
+    .facts { flex-direction: column; gap: 0; }
+    .facts > div { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 56px; border-top: 1px solid var(--line); }
+    .facts > div > :first-child { margin: 0; }
+    .facts > div > :last-child { text-align: right; }
+    .facts :is(a, .link) { padding-block: 9px; }
   }
 </style>

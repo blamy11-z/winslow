@@ -14,9 +14,9 @@
 </script>
 
 <svg viewBox="-3 -3 {code.size + 6} {code.size + 6}" role="img" aria-label={label} shape-rendering="crispEdges">
-  <rect x="-3" y="-3" width="100%" height="100%" fill="#fffdf8" /><path d={code.path} fill="#1d1916" />
+  <rect x="-3" y="-3" width="100%" height="100%" fill="#f3ead9" /><path d={code.path} fill="#1b1714" />
 </svg>
 
 <style>
-  svg { display: block; width: 100%; border-radius: 16px; }
+  svg { display: block; width: 100%; border-radius: 6px; }
 </style>

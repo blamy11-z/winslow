@@ -1,77 +1,83 @@
-/* These change on every frame of the story. They stop at the element that uses them, so that nothing inside it has to be
-   worked out again. */
-@property --leaving { syntax: '<number>'; inherits: false; initial-value: 0; }
-@property --moving { syntax: '<number>'; inherits: false; initial-value: 0; }
-@property --held { syntax: '<number>'; inherits: false; initial-value: 1; }
-@property --open { syntax: '<number>'; inherits: false; initial-value: 0; }
-@property --at { syntax: '<length>'; inherits: false; initial-value: 0px; }
-
 :root {
-  --ground: #e8e4dc; /* the cream in every letter's highlight, a shade down */
-  --lift: #f3f0ea; /* panels and fields */
-  --ink: #1d1916;
-  --muted: #625b53;
-  --back: #3f6a43; /* only for a letter that is open */
-  --stop: #a2432c; /* only for a refusal */
-  --line: rgb(29 25 22 / 0.13);
-  --line-strong: rgb(29 25 22 / 0.26);
-  --gut: clamp(20px, 3.4vw, 64px);
-  --wrap: 1480px;
-  --section: clamp(84px, 9.4vw, 148px);
-  --hand: 'Gambetta', Georgia, serif; /* everything a person wrote */
+  /* Three papers and one wax. Black is shut, cream can be read, red is what holds a letter closed. */
+  --ground: #0c0a09;
+  --paper: #1b1714;
+  --raised: #241f1a;
+  --ink: #f1e8d9;
+  --muted: #a89d8e;
+  --cream: #ebdfca;
+  --dark: #241c16; /* ink on cream */
+  --faded: #57493c; /* and what is said more quietly there */
+  --wax: #d9452b;
+  --stop: #ff8466; /* only for a refusal: the wax, light enough to be read */
+  --line: rgb(241 232 217 / 0.11);
+  --line-strong: rgb(241 232 217 / 0.26);
+  --gut: clamp(20px, 4vw, 76px);
+  --wrap: 1440px;
+  --section: clamp(96px, 11vw, 176px);
+  --serif: 'Literata Variable', Georgia, serif; /* the letters, and everything said about them */
+  --sans: 'Figtree Variable', system-ui, sans-serif; /* labels, buttons, facts */
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 * { box-sizing: border-box; margin: 0; }
-html { background: var(--ground); -webkit-text-size-adjust: 100%; }
-body { font: 400 18px/1.5 'General Sans', system-ui, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
-h1, h2, h3 { font-weight: 500; text-wrap: balance; }
-h1 { font-size: clamp(44px, 6vw, 88px); line-height: 1; letter-spacing: -0.045em; }
-h2 { font-size: clamp(38px, 5vw, 84px); line-height: 1.02; letter-spacing: -0.042em; }
-h3 { font-size: 22px; line-height: 1.25; letter-spacing: -0.02em; }
-b, strong { font-weight: 500; }
-a { color: inherit; text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+html { background: var(--ground); color-scheme: dark; -webkit-text-size-adjust: 100%; scrollbar-color: #3a322b var(--ground); }
+body { font: 400 17px/1.55 var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+/* The room is not quite dark: one lamp above on the left, the grain of the paper everywhere. */
+body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--grain, none), radial-gradient(90vw 70vh at 26% -12%, rgb(241 214 178 / 0.075), transparent 70%); pointer-events: none; }
+h1, h2, h3 { font-family: var(--serif); font-weight: 400; text-wrap: balance; }
+h1 { font-size: clamp(44px, 6.4vw, 104px); line-height: 1.02; letter-spacing: -0.035em; }
+h2 { font-size: clamp(36px, 4.7vw, 76px); line-height: 1.05; letter-spacing: -0.032em; }
+h3 { font-size: 24px; line-height: 1.25; letter-spacing: -0.015em; }
+b, strong { font-weight: 600; }
+a { color: inherit; text-underline-offset: 0.22em; text-decoration-thickness: 1px; text-decoration-color: var(--line-strong); }
+a:hover { text-decoration-color: currentColor; }
 p { text-wrap: pretty; }
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; text-align: inherit; }
 button:disabled { cursor: default; opacity: 0.45; }
 input, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+::selection { background: var(--wax); color: #fff6ea; }
 canvas { display: block; }
 #app { overflow-x: clip; }
 
 .muted { color: var(--muted); }
-.small { font-size: 16px; }
+.small { font-size: 15px; }
 .wrap { width: 100%; max-width: calc(var(--wrap) + 2 * var(--gut)); margin-inline: auto; padding-inline: var(--gut); }
-.page { padding-block: clamp(28px, 4.5vw, 64px) var(--section); min-height: 74svh; }
+.page { padding-block: clamp(32px, 5vw, 76px) var(--section); min-height: 74svh; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 54px; padding: 0 28px; border-radius: 27px; background: var(--ink); color: var(--lift); font-weight: 500; text-decoration: none; white-space: nowrap; transition: background 0.25s, transform 0.25s var(--ease); }
-.btn:hover:not(:disabled) { background: #3a332d; }
-.btn:active:not(:disabled) { transform: scale(0.98); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; padding: 0 24px; border-radius: 6px; background: var(--ink); color: var(--dark); font-weight: 600; text-decoration: none; white-space: nowrap; transition: background 0.2s; }
+.btn:hover:not(:disabled) { background: #fffaf0; }
+.btn .go { transition: translate 0.25s var(--ease); }
+.btn:hover .go { translate: 3px 0; }
 .btn.quiet { background: none; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong); }
 .btn.quiet:hover:not(:disabled) { background: none; box-shadow: inset 0 0 0 1px var(--ink); }
-.btn.slim { min-height: 44px; padding: 0 20px; font-size: 15px; }
-.link { text-decoration: underline; text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+.btn.slim { min-height: 44px; padding: 0 18px; font-size: 15px; }
+.link { text-decoration: underline; text-underline-offset: 0.22em; text-decoration-thickness: 1px; text-decoration-color: var(--line-strong); }
+.link:hover { text-decoration-color: currentColor; }
 
 .rows > * { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding-block: 15px; border-top: 1px solid var(--line); }
 .rows > *:first-child { border-top: 0; padding-top: 0; }
 .rows > *:last-child { padding-bottom: 0; }
-.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .field { display: grid; gap: 8px; }
 .field > span { font-size: 15px; color: var(--muted); }
-.field input { width: 100%; height: 54px; padding: 0 18px; border-radius: 16px; border: 1px solid transparent; background: var(--lift); transition: border-color 0.2s; }
-.field input:hover { border-color: var(--line-strong); }
-.field input:focus { border-color: var(--ink); outline: none; }
+.field input { width: 100%; height: 50px; padding: 0 16px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--paper); transition: border-color 0.2s; }
+.field input:hover, .field input:focus { border-color: var(--ink); outline: none; }
 
 @media (max-width: 860px) {
-  .page { padding-block: 20px 88px; }
+  body { font-size: 16.5px; }
+  .page { padding-block: 24px 96px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 }
 .printed { display: none !important; }
 @media print {
   html { background: none; }
+  body::before { display: none; }
   body.printing #app { display: none; }
   body.printing .printed { display: grid !important; }
 }

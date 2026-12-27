@@ -15,12 +15,12 @@
     <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path fill="currentColor" d={paused ? 'M5 2.5v15L18 10z' : 'M4 3h4v14H4zM12 3h4v14h-4z'} /></svg>
   </button>
   <span class="bar"><i style:width="{known ? Math.min(100, (at / length) * 100) : paused ? 0 : 100}%"></i></span>
-  <span class="num small muted">{clock(at || (known ? length : 0))}</span>
+  <span class="num small">{clock(at || (known ? length : 0))}</span>
 </div>
 
 <style>
   .voice { display: flex; align-items: center; gap: 16px; width: 100%; max-width: 460px; }
-  button { flex: none; display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%; background: var(--ink); color: var(--lift); }
-  .bar { flex: 1; height: 2px; background: var(--line-strong); }
-  i { display: block; height: 100%; background: var(--ink); }
+  button { flex: none; display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%; background: var(--dark); color: var(--cream); }
+  .bar { flex: 1; height: 2px; background: rgb(36 28 22 / 0.22); }
+  i { display: block; height: 100%; background: var(--dark); }
 </style>

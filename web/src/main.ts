@@ -1,6 +1,8 @@
 import { mount } from 'svelte';
 import App from './App.svelte';
 import { layGrain } from './lib/art.ts';
+import '@fontsource-variable/figtree/wght.css';
+import '@fontsource-variable/literata/opsz.css';
 import './app.css';
 
 layGrain();

@@ -4,9 +4,9 @@ Letters that stay shut until the day you pick.
 
 Write a letter with a photo, half a minute of your voice or some money in it, and choose when it opens: in a minute, on New Year's Day, on your daughter's eighteenth birthday. Until that second nobody can read it. Not the person who has the link, not you, not us.
 
-![The first screen](docs/first-screen.png)
+![The first screen](docs/first-screen.jpg)
 
-**Try it:** [winslow-letters.netlify.app](https://winslow-letters.netlify.app). **In five minutes:** [JUDGES.md](JUDGES.md). **How it is built:** [docs/spec.md](docs/spec.md).
+**Try it:** [winslow-letters.netlify.app](https://winslow-letters.netlify.app). **In one minute:** [seal a line and get it back](https://winslow-letters.netlify.app/#/minute). **In five:** [JUDGES.md](JUDGES.md). **How it is built:** [docs/spec.md](docs/spec.md).
 
 ## Who it is for
 
@@ -112,4 +112,4 @@ scripts                smoke test, example letters, recovery, cost
 docs/spec.md           formats, rules and the reasons behind them
 ```
 
-MIT license. The typefaces, General Sans and Gambetta by Indian Type Foundry, are loaded from Fontshare and are not part of this repository.
+MIT license. The typefaces are Literata and Figtree, both under the SIL Open Font License; they come with `npm ci` and are served by the site itself.
