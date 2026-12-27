@@ -6,6 +6,7 @@
   import { explorer, openLetter, readLetter, sealLetter, type Letter, type Sealed } from '../lib/letters.ts';
   import { Motion, OPEN } from '../lib/motion.svelte.ts';
   import { board, complain, refreshMe, time } from '../lib/state.svelte.ts';
+  import { markRead } from '../lib/wallet.ts';
   import Cover from './Cover.svelte';
 
   const STEPS = { wallet: 'Getting a test wallet', locks: 'Locking it in your browser', ledger: 'Writing it to the ledger', money: '' };
@@ -79,6 +80,7 @@
     for (let attempt = 0; attempt < 6 && !gone; attempt++) {
       try {
         read = (await openLetter(letter, sealed.link)).text;
+        markRead(sealed.id);
         await motion.open();
         break;
       } catch (error) {

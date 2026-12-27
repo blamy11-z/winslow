@@ -7,9 +7,9 @@ const quietClock: Plugin = {
   transform: (code, id) => (id.includes('timelock-decrypter') ? { code: code.replace(/console\.log\(`beacon received[^;]*;/, ''), map: null } : undefined),
 };
 
-// Relative paths, so the built site works from any folder or static host.
+// Paths from the root, so that a mistyped address like /a/b still shows the first page.
 export default defineConfig({
-  base: './',
+  base: '/',
   plugins: [quietClock, svelte()],
   build: { target: 'es2022', chunkSizeWarningLimit: 1400 },
 });

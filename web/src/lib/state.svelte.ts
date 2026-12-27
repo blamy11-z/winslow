@@ -50,7 +50,7 @@ export const complain = (error: unknown): void => say(error instanceof Error ? e
 /** A snapshot that came with the site paints the page at once, the network then corrects it. */
 export async function loadBoard(): Promise<void> {
   if (!board.letters.length) {
-    const kept = await fetch('./snapshot.json').then((answer) => (answer.ok ? answer.json() : null)).catch(() => null);
+    const kept = await fetch(`${import.meta.env.BASE_URL}snapshot.json`).then((answer) => (answer.ok ? answer.json() : null)).catch(() => null);
     if (kept?.letters && !board.letters.length) {
       Object.assign(board, { letters: kept.letters, count: kept.count });
       read.said = { ...kept.said, ...read.said };
@@ -85,7 +85,7 @@ export async function pickUp(): Promise<void> {
     if (!found) {
       if (!missed && held.since && Date.now() - held.since > LOOK_FOR) {
         missed = true;
-        if (route.page === 'write') say('The letter you were sealing never reached the network. Your words are still here, so you can seal it again.', { bad: true });
+        if (route.page === 'write') say('The letter you were sealing never reached the network. Your words are still here. Check the day, the money and anything you added, then seal it again.', { bad: true });
       }
       await new Promise((done) => setTimeout(done, 5000));
       continue;
