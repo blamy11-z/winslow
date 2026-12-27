@@ -153,7 +153,7 @@
   const greeting = $derived(letter?.everyone || !outside?.to || /^\s*(dear|hi|hey|hello)\b/i.test(content?.text ?? '') ? '' : `Dear ${outside.to},`);
   /** The letter stays on the network, but this one is wiped now and then, and people want to have what was written to them. */
   function takeHome() {
-    const file = letterFile({ id, title, greeting, from: outside?.from ?? '', sealedAt: letter!.sealedAt, opensAt: letter!.opensAt, content: content! });
+    const file = letterFile({ id, title, greeting: greeting || letter!.everyone?.title || '', from: outside?.from ?? '', sealedAt: letter!.sealedAt, opensAt: letter!.opensAt, content: content! });
     download(`letter-${id}.html`, file, 'text/html');
   }
   let stage = $state<HTMLElement>();
@@ -219,7 +219,7 @@
         {#snippet sheet()}
           {#if content}
             <div class="paper" bind:this={paper} tabindex="-1">
-              {#if greeting}<p dir="auto" class="dear">{greeting}</p>{/if}
+              {#if greeting}<p dir="auto" class="dear">{greeting}</p>{:else if letter!.everyone}<p dir="auto" class="about">{title}</p>{/if}
               {#if content.text}<div dir="auto" class={['words', { few: content.text.length < 240 }]}>{content.text}</div>{/if}
               {#if photo}<img src={photo} alt="Sealed with the letter" />{/if}
               {#if voice}<Voice src={voice} />{/if}
@@ -280,13 +280,14 @@
   .below p { max-width: 62ch; }
   .acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: clamp(10px, 2svh, 22px); }
 
-  .paper { display: grid; gap: clamp(26px, 2.6vw, 42px); padding: clamp(26px, 4.4vw, 68px) clamp(22px, 4.6vw, 72px); }
+  .paper { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(26px, 2.6vw, 42px); padding: clamp(26px, 4.4vw, 68px) clamp(22px, 4.6vw, 72px); }
   .paper:focus { outline: none; }
   .words { font: 400 clamp(19px, 1.45vw, 23px) / 1.58 var(--serif); white-space: pre-wrap; overflow-wrap: anywhere; }
-  .dear { font: 400 clamp(26px, 2.5vw, 40px) / 1.2 var(--serif); letter-spacing: -0.025em; }
+  .dear { font: 400 clamp(26px, 2.5vw, 40px) / 1.2 var(--serif); letter-spacing: -0.025em; overflow-wrap: anywhere; }
+  .about { margin-bottom: clamp(-28px, -1.5vw, -14px); font-size: 15px; font-weight: 600; }
   .few { font-size: clamp(22px, 2vw, 31px); line-height: 1.42; letter-spacing: -0.01em; }
   .signed { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px; font-size: 15px; color: var(--faded); }
-  .signed span:first-child { color: var(--dark); font-weight: 500; }
+  .signed span:first-child { min-width: 0; color: var(--dark); font-weight: 500; overflow-wrap: anywhere; }
   .paper img { justify-self: center; max-width: 100%; max-height: 80svh; border-radius: 3px; }
 
   .facts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 26px 48px; padding-block: clamp(30px, 4vw, 56px); }

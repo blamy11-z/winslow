@@ -34,9 +34,9 @@ export function letterFile({ id, title, greeting, from, sealedAt, opensAt, conte
 <title>${plain(title)}</title>
 <style>
   body { margin: 0; background: #ede2ce; color: #241c16; font: 21px/1.58 Georgia, serif; }
-  main { max-width: 34em; margin: 0 auto; padding: 12vh 24px; }
+  main { max-width: 34em; margin: 0 auto; padding: 12vh 24px; overflow-wrap: anywhere; }
   h1 { font-size: 36px; font-weight: 400; line-height: 1.2; }
-  div { white-space: pre-wrap; overflow-wrap: anywhere; }
+  div { white-space: pre-wrap; }
   img { display: block; max-width: 100%; margin-top: 40px; }
   audio { display: block; width: 100%; margin-top: 40px; }
   footer { margin-top: 48px; font-size: 16px; color: #6f6153; }

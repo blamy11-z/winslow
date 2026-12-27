@@ -55,21 +55,33 @@
   const fold = $derived.by(() => {
     const wish = standing?.fold ?? 0;
     if (!page || !written) return wish;
-    const top = page.getBoundingClientRect().top;
-    const inner = [...(page.firstElementChild?.children ?? [])];
-    const gaps: { y: number; off: number }[] = [];
-    const gap = (y: number, worse = 0) => gaps.push({ y, off: Math.abs(y - wish) + worse });
-    let end = NaN;
-    for (const part of inner.length ? inner : [...page.children]) {
-      const box = part.getBoundingClientRect();
-      const { lineHeight, paddingTop } = getComputedStyle(part);
-      if (end) gap((end + box.top - top) / 2);
-      end = box.bottom - top;
-      const line = part.matches('img, .voice') ? 0 : parseFloat(lineHeight);
-      if (line) for (let y = box.top - top + parseFloat(paddingTop) + line; y < end - line / 2; y += line) gap(y, 60);
+    const { top } = page.getBoundingClientRect();
+    // Where there is ink: a picture as a whole, and every line of words from its tall letters to its tails.
+    const rows: { from: number; to: number; em: number }[] = [];
+    const parts = [...(page.firstElementChild?.children ?? [])];
+    for (const part of parts.length ? parts : page.children) {
+      if (part.matches('img, .voice')) {
+        const box = part.getBoundingClientRect();
+        rows.push({ from: box.top - top, to: box.bottom - top, em: 0 });
+        continue;
+      }
+      const em = parseFloat(getComputedStyle(part).fontSize);
+      const words = document.createRange();
+      words.selectNodeContents(part);
+      for (const line of words.getClientRects()) {
+        const stands = line.bottom - top - em * 0.31;
+        if (line.width > 1 && stands - em * 0.77 > (rows.at(-1)?.to ?? -1)) rows.push({ from: stands - em * 0.77, to: stands + em * 0.23, em });
+      }
     }
-    if (end) gap(end + 16);
-    return gaps.sort((a, b) => a.off - b.off)[0]?.y ?? wish;
+    const last = rows.at(-1);
+    if (!last) return wish;
+    const gaps = rows.slice(1).map(({ from }, i) => {
+      const { to, em } = rows[i]!;
+      return { y: (to + from) / 2, off: from - to < em * 0.9 ? 60 : 0 };
+    });
+    gaps.push({ y: last.to + 24, off: 0 });
+    const far = (gap: { y: number; off: number }) => Math.abs(gap.y - wish) + gap.off;
+    return gaps.reduce((best, gap) => (far(gap) < far(best) ? gap : best)).y;
   });
   $effect(() => {
     if (!standing) return;
