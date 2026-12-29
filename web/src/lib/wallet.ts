@@ -1,10 +1,11 @@
-// What this browser keeps: one wallet and the links of the letters it has seen.
-// The wallet is a play key for the test network, so localStorage is enough.
+// What this browser keeps: one test wallet, the address of a connected one, and the links of the letters it has seen.
+// The key of the test wallet is a play key for the test network, so localStorage is enough. A connected wallet keeps its own.
 
-import { Keypair } from '@stellar/stellar-sdk/base';
+import { Keypair, StrKey } from '@stellar/stellar-sdk/base';
 import { trouble } from './errors.ts';
 
 const WALLET = 'winslow.wallet';
+const OWN = 'winslow.own';
 const LETTERS = 'winslow.letters';
 const HELD = 'winslow.held';
 
@@ -40,6 +41,22 @@ export function openWallet(): Keypair {
   const fresh = Keypair.random();
   save(WALLET, fresh.secret());
   return fresh;
+}
+
+/** The address of the wallet somebody connected, if they did. */
+export function ownWallet(): string | null {
+  const address = saved(OWN);
+  return address && StrKey.isValidEd25519PublicKey(address) ? address : null;
+}
+
+export const keepOwn = (address: string): void => save(OWN, address);
+
+export function forgetOwn(): void {
+  try {
+    localStorage.removeItem(OWN);
+  } catch {
+    // Nothing was kept either.
+  }
 }
 
 /** A letter this browser has written or opened. Without `link` it could not be read again. */
@@ -81,7 +98,7 @@ export interface Held {
   writer: string;
   /** How many letters there were before it, so that it is found however many have come since. */
   after: number;
-  /** When the last call for it was sent. */
+  /** When the 90 seconds began after which the network drops the last call for it. */
   at: number;
   /** The money that goes in once it is sealed, in cents, and whether that call has been sent. */
   gift?: number;
@@ -97,10 +114,11 @@ export function heldLetters(): Held[] {
   }
 }
 
-export const holdLetter = (letter: Held): void => save(HELD, JSON.stringify([...heldLetters(), letter]));
+/** Sent a second time, it replaces the first. */
+export const holdLetter = (letter: Held): void => save(HELD, JSON.stringify([...heldLetters().filter((held) => held.hash !== letter.hash), letter]));
 
 /** It is sealed, and now its money is on the way. */
-export const nowPaying = (hash: string): void => save(HELD, JSON.stringify(heldLetters().map((held) => (held.hash === hash ? { ...held, at: Date.now(), paying: true } : held))));
+export const nowPaying = (hash: string, at: number): void => save(HELD, JSON.stringify(heldLetters().map((held) => (held.hash === hash ? { ...held, at, paying: true } : held))));
 
 /** Forgets one letter on its way, and leaves the others alone. */
 export const letGo = (hash: string): void => save(HELD, JSON.stringify(heldLetters().filter((held) => held.hash !== hash)));

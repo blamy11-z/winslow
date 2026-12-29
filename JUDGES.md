@@ -18,6 +18,8 @@ You should see a letter about pancakes, read from the files that Stellar's valid
 
 **5. Read the part that has to be right.** [`contracts/letters/src/contract.rs`](contracts/letters/src/contract.rs) is the contract, [`clock.rs`](contracts/letters/src/clock.rs) checks the BLS signature, [`web/src/lib/sealing.ts`](web/src/lib/sealing.ts) is all of the encryption. [docs/spec.md](docs/spec.md) says why each piece is the way it is.
 
+**Got a Stellar wallet?** Under [*Yours*](https://winslow-letters.pages.dev/#/mine) you can connect Varial, which used to be Freighter, set to Test Net. *Add $500* fills it with play money. A letter with money in it then asks you twice, once to seal it and once to pay, and both transactions are signed by your own address.
+
 ## Honest limits
 
 - Test network, play money, no outside audit. The test network is wiped two to four times a year.

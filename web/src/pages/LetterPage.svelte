@@ -6,7 +6,7 @@
   import { letterFile } from '../lib/copy-home.ts';
   import { LetterError, trouble } from '../lib/errors.ts';
   import { left, longDay, usd, when } from '../lib/format.ts';
-  import { explorer, giveBack, giveMoney, isKept, keepSignature, openLetter, outsideOf, readLetter, takeMoney, type Letter } from '../lib/letters.ts';
+  import { explorer, giveBack, giveMoney, isKept, keepSignature, openLetter, outsideOf, readLetter, takeMoney, topUp, type Letter } from '../lib/letters.ts';
   import { mediaUrl } from '../lib/media.ts';
   import { Motion } from '../lib/motion.svelte.ts';
   import { NETWORK } from '../lib/network.ts';
@@ -18,6 +18,7 @@
   import { copy } from '../parts/copy.ts';
   import Cover from '../parts/Cover.svelte';
   import Dollars from '../parts/Dollars.svelte';
+  import Payer from '../parts/Payer.svelte';
   import Title from '../parts/Title.svelte';
   import Qr from '../parts/Qr.svelte';
   import Voice from '../parts/Voice.svelte';
@@ -144,7 +145,7 @@
   const cents = $derived(Math.round((amount ?? 0) * 100));
   async function give() {
     if (cents <= 0 || cents > most()) return complain(new Error(cents <= 0 ? 'Type an amount above zero.' : tooMuch()));
-    if (await act('give', () => giveMoney(id, cents), `${usd(cents)} is in the letter.`)) {
+    if (await act('money', () => giveMoney(id, cents, (now) => (working = now)), `${usd(cents)} is in the letter.`)) {
       giving = false;
       owed.id = -1;
     }
@@ -189,7 +190,7 @@
               {#if out}
                 {#if inside > 0 && !letter.taken}
                   <p class="big num">{usd(inside)}</p>
-                  <p>{letter.gifts > 1 ? 'Put in over time.' : 'It was sealed inside with the letter.'} Play money.</p>
+                  <p><Payer ours="Play money, for the test wallet in this browser." mine={(address) => `Play money, for your wallet ${address}.`} /></p>
                   <div class="acts"><button type="button" class="btn" disabled={Boolean(working)} onclick={() => act('take', () => takeMoney(id, link), `${usd(inside)} is in your wallet.`)}>{working === 'take' ? 'Taking it out…' : 'Take it out'}</button><button type="button" class="btn quiet" onclick={takeHome}>Save a copy</button></div>
                 {:else}
                   <p class="after">{letter.taken ? 'The money that was inside has been taken out.' : content.photo || content.voice ? `Keep it. The copy is one file, with the ${[content.photo && 'photo', content.voice && 'voice'].filter(Boolean).join(' and the ')} in it.` : 'Keep it. The copy is one file and opens without this site.'}</p>
@@ -241,8 +242,9 @@
           <div>
             <span>Money inside</span>
             {#if giving && !due}
-              <form onsubmit={(e) => { e.preventDefault(); void give(); }}><Dollars bind:value={amount} label="How much to put in, in dollars" over={cents > most()} /><button class="btn slim" disabled={Boolean(working)}>{working === 'give' ? 'Putting it in…' : 'Put it in'}</button><span class={['small', cents > most() ? 'no' : 'muted']} role="status">{cents > most() ? tooMuch() : `Up to ${usd(most())}.`}</span></form>
-            {:else}<span><b class="num">{usd(inside)}</b>{#if !due} <button type="button" class="link add" onclick={() => { giving = true; amount = Math.min(amount ?? 25, most() / 100); }}>{inside ? 'Add more' : 'Add some'}</button>{/if}</span>{/if}
+              <form onsubmit={(e) => { e.preventDefault(); void give(); }}><Dollars bind:value={amount} label="How much to put in, in dollars" over={cents > most()} /><button class="btn slim" disabled={Boolean(working)}>{working === 'confirmMoney' ? 'Confirm in Varial…' : working === 'money' ? 'Putting it in…' : 'Put it in'}</button><span class={['small', cents > most() ? 'no' : 'muted']} role="status">{cents > most() ? tooMuch() : `Up to ${usd(most())}.`}</span></form>
+              <p class="small muted from"><Payer ours="From the test wallet in this browser." mine={(address) => `From your wallet ${address}.`} />{#if me.own && cents > most() && most() < 50_000}{' '}<button type="button" class="link" disabled={Boolean(working)} onclick={() => act('fill', topUp, '$500 of play money is in your wallet.')}>{working === 'fill' ? 'Adding it…' : 'Add $500 to it'}</button>{/if}</p>
+            {:else}<span><b class="num">{usd(inside)}</b>{#if !due} <button type="button" class="link add" onclick={() => { giving = true; amount = Math.min(amount ?? 25, (most() || 2500) / 100); }}>{inside ? 'Add more' : 'Add some'}</button>{/if}</span>{/if}
           </div>
         {/if}
         {#if !due}<div><span>On the day</span><button type="button" class="link" onclick={() => download('letter.ics', calendarFile(id, `Open the letter: ${title}`, url, letter!.opensAt), 'text/calendar')}>Put it in a calendar</button></div>{/if}
@@ -295,6 +297,8 @@
   .facts > div > :first-child { display: block; margin-bottom: 4px; font-size: 15px; color: var(--muted); }
   .add { margin-left: 10px; }
   .facts form { display: flex; align-items: center; gap: 12px; }
+  .facts .from { max-width: 44ch; margin-top: 8px; }
+  .from > .link { margin-block: -11px; padding-block: 11px; white-space: nowrap; }
   .facts :global(label input) { height: 44px; }
 
   .keep { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 40px clamp(40px, 6vw, 110px); align-items: center; padding-block: clamp(48px, 7vw, 110px) var(--section); }

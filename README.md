@@ -37,7 +37,7 @@ Node 22.12 or newer. One command, no keys and no settings:
 npm start
 ```
 
-It installs, builds and opens the site at http://localhost:4180. The site talks to Stellar's test network and to the public clock directly; there is no server of ours. A test wallet is made in the browser the first time you seal something.
+It installs, builds and opens the site at http://localhost:4180. The site talks to Stellar's test network and to the public clock directly; there is no server of ours. A test wallet is made in the browser the first time you seal something, so there is nothing to set up. To use a wallet of your own, connect [Varial](https://varialwallet.com) (it used to be called Freighter) under *Yours*, set to Test Net. It then signs what you seal and what you pay, *Add $500* puts play money in it, and money you take out of a letter goes there.
 
 | | |
 |---|---|
@@ -94,7 +94,7 @@ One letter from beginning to end, from a run of `npm run smoke` on December 22, 
 
 1. Someone outside reviews the contract and the encryption. Nothing real goes in before that.
 2. The main network with USDC. The contract takes any SEP-41 token already, so this is a setting, not a rewrite.
-3. Fees paid for the writer, so that nobody needs a wallet to write to their daughter. Today the site makes a test wallet by itself; a sponsored account would keep it that way.
+3. Fees paid for the writer, so that nobody needs a wallet to write to their daughter. Today the site makes a test wallet by itself, and only people who have a wallet need to know the word; a sponsored account would keep it that way.
 
 **Who would pay.** Sealing costs about a tenth of an XLM, so the letter itself can stay free. What we would sell is the paper: a printed card with the code in a real sealed envelope, for births, weddings and graduations. That is a plan. Nobody has paid for anything yet.
 

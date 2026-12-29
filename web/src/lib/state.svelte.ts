@@ -1,14 +1,16 @@
 import { dropDraft } from './draft.ts';
 import { go, route } from './router.svelte.ts';
 import { usd } from './format.ts';
-import { heldLetters } from './wallet.ts';
+import { LetterError } from './errors.ts';
+import { forgetOwn, heldLetters, keepOwn, ownWallet } from './wallet.ts';
 import { countLetters, explorer, findHeld, myAddress, myBalance, openLetter, outsideOf, publicLetters, type Letter } from './letters.ts';
 
 /** Ticks once a second, for everything that counts down. */
 export const time = $state({ now: Date.now() });
 setInterval(() => (time.now = Date.now()), 1000);
 
-export const me = $state<{ address: string | null; balance: number | null }>({ address: myAddress(), balance: null });
+/** Whoever seals and pays here. `own` says that it is a wallet somebody connected. */
+export const me = $state<{ address: string | null; balance: number | null; own: boolean }>({ address: myAddress(), balance: null, own: ownWallet() !== null });
 
 /** The letters everyone can see, and how many letters there are in all. */
 export const board = $state<{ letters: Letter[]; count: number; live: boolean; loading: boolean }>({ letters: [], count: 0, live: true, loading: true });
@@ -105,11 +107,53 @@ export async function pickUp(): Promise<void> {
 
 /** The most that fits into a letter at once, in cents. */
 const LIMIT = 50_000;
-/** What this wallet can put in right now. An empty one is filled again before anything is sent. */
-export const most = (): number => Math.min(LIMIT, me.balance || LIMIT);
-export const tooMuch = (): string => (most() < LIMIT ? `Your test wallet has ${usd(most())} left.` : `The most you can put in is ${usd(LIMIT)}.`);
+/** What this wallet can put in right now. An empty test wallet is filled again before anything is sent, a connected one is not. */
+export const most = (): number => Math.min(LIMIT, me.own ? (me.balance ?? LIMIT) : me.balance || LIMIT);
+export const tooMuch = (): string => (most() < LIMIT ? `Your ${me.own ? '' : 'test '}wallet has ${usd(most())}${me.own ? '' : ' left'}.` : `The most you can put in is ${usd(LIMIT)}.`);
 
 export async function refreshMe(): Promise<void> {
-  me.address = myAddress();
-  if (me.address) me.balance = await myBalance().catch(() => me.balance);
+  const address = myAddress();
+  // Never the sum of one wallet next to the name of another.
+  if (address !== me.address) Object.assign(me, { address, balance: null });
+  me.own = ownWallet() !== null;
+  if (!address) return;
+  const balance = await myBalance().catch(() => me.balance);
+  if (me.address === address) me.balance = balance;
+}
+// Connected or disconnected in another tab.
+addEventListener('storage', (event) => event.key === 'winslow.own' && void refreshMe());
+
+/** A wallet that is being connected, and whether the browser turned out to have none. */
+export const own = $state({ busy: false, missing: false });
+
+export async function connectOwn(): Promise<void> {
+  if (own.busy) return;
+  Object.assign(own, { busy: true, missing: false });
+  try {
+    const { connect } = await import('./varial.ts');
+    keepOwn(await connect());
+    await refreshMe();
+    say(me.balance ? 'Your wallet is connected.' : 'Your wallet is connected. It has no play money yet, you can add some.');
+  } catch (error) {
+    if (error instanceof LetterError && error.code === 'NoWallet') own.missing = true;
+    else complain(error);
+  }
+  own.busy = false;
+}
+
+export function leaveOwn(): void {
+  forgetOwn();
+  void refreshMe();
+  void import('./varial.ts').then(({ disconnect }) => disconnect());
+}
+
+/** Does one thing with the network and says how it went. */
+export async function act(step: () => Promise<{ hash: string } | null | void>, done: string): Promise<boolean> {
+  try {
+    say(done, { hash: (await step())?.hash ?? '' });
+    return true;
+  } catch (error) {
+    complain(error);
+    return false;
+  }
 }

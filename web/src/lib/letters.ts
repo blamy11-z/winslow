@@ -4,9 +4,9 @@ import { Address, Keypair, TransactionBuilder, nativeToScVal, scValToNative, xdr
 import { roundAt, signatureOf, timeOf } from './clock.ts';
 import { LetterError, rule, trouble } from './errors.ts';
 import { toCents, toUnits } from './money.ts';
-import { NETWORK, ask, entries, fund, instanceOf, online, send, stored, storedUnder, type Call, type Sent } from './network.ts';
+import { NETWORK, VALID_FOR, ask, byKey, entries, fund, instanceOf, online, send, stored, storedUnder, type Call, type Sent, type Signer } from './network.ts';
 import { claimSeed, linkBytes, linkText, newLink, open, readOutside, seal, MAX_SEALED, type Content, type Outside } from './sealing.ts';
-import { heldLetters, holdLetter, keepLetter, letGo, nowPaying, openWallet, wallet } from './wallet.ts';
+import { heldLetters, holdLetter, keepLetter, letGo, nowPaying, openWallet, ownWallet, wallet } from './wallet.ts';
 
 export interface Letter {
   id: number;
@@ -35,6 +35,8 @@ export interface Draft {
   gift: number;
   /** The title of a letter that everyone can read on its day. */
   title?: string | undefined;
+  /** Signed by the test wallet of this browser even if another one is connected, for the minute on the first page. */
+  here?: boolean;
 }
 
 const WELCOME_DOLLARS = 500;
@@ -218,18 +220,55 @@ async function alone<T>(step: () => Promise<T>): Promise<T> {
 let ready: string | null = null;
 
 /** Makes or reopens the wallet of this browser, with test money in it. Before money is spent, an empty one is filled again. */
-async function setUp(spend = 0): Promise<Keypair> {
-  const me = openWallet();
-  if (ready !== me.publicKey()) await fund(me.publicKey());
+async function setUp(spend = 0): Promise<Signer> {
+  const me = byKey(openWallet());
+  if (ready !== me.address) await fund(me.address);
   else if (!spend) return me;
-  if ((await balanceOf(me.publicKey())) === 0) await send(me, dollars('mint_test', who(me.publicKey()), i128(toUnits(WELCOME_DOLLARS * 100))));
-  ready = me.publicKey();
+  if ((await balanceOf(me.address)) === 0) await send(me, mint(me.address));
+  ready = me.address;
   return me;
 }
 
+const mint = (to: string) => dollars('mint_test', who(to), i128(toUnits(WELCOME_DOLLARS * 100)));
+
+/** Whoever seals and pays: the wallet that is connected, or the one of this browser. */
+async function payer(spend = 0): Promise<Signer> {
+  const own = ownWallet();
+  if (!own) return setUp(spend);
+  const { byVarial } = await import('./varial.ts');
+  const me = await byVarial(own);
+  // An account that is new to the test network gets the lumens for its fees, like ours does.
+  await fund(own);
+  return me;
+}
+
+/** The same signer, and `asking` hears each time it is about to ask. A second try asks again. */
+const heard = (me: Signer, asking: () => void): Signer => ({
+  ...me,
+  sign(call) {
+    asking();
+    return me.sign(call);
+  },
+});
+
+/** The wallet of this browser, only to send what needs nobody's signature. A connected wallet is not asked for that. */
+async function errand(): Promise<Signer> {
+  const me = byKey(openWallet());
+  await fund(me.address);
+  return me;
+}
+
+/** Puts play money into the connected wallet. */
+export const topUp = (): Promise<Sent> =>
+  alone(async () => {
+    const own = ownWallet();
+    if (!own) throw trouble('NoWallet');
+    return send(await errand(), mint(own));
+  });
+
 const balanceOf = async (address: string) => toCents((await ask(dollars('balance', who(address)))) as bigint);
 
-export const myAddress = (): string | null => wallet()?.publicKey() ?? null;
+export const myAddress = (): string | null => ownWallet() ?? wallet()?.publicKey() ?? null;
 export async function myBalance(): Promise<number> {
   const me = myAddress();
   return me ? balanceOf(me) : 0;
@@ -243,25 +282,40 @@ export interface Sealed {
   unpaid?: LetterError;
 }
 
+/** How many letters may be sealed while a wallet asks its owner, before it would have to ask again. */
+const SPARE_NUMBERS = 12;
+
+/** `confirm` and `confirmMoney` last until the owner of a connected wallet has said yes in it. */
+export type Step = 'wallet' | 'locks' | 'confirm' | 'ledger' | 'confirmMoney' | 'money';
+
 /** Seals a letter and puts the money in. `step` hears what is going on. */
-export function sealLetter(draft: Draft, step: (now: 'wallet' | 'locks' | 'ledger' | 'money') => void = () => {}): Promise<Sealed> {
+export function sealLetter(draft: Draft, step: (now: Step) => void = () => {}): Promise<Sealed> {
   return alone(async () => {
     if (typeof draft.opensAt === 'number' && draft.opensAt <= Date.now()) throw rule(10);
     step('wallet');
-    const me = await setUp(draft.gift);
-    if (draft.gift > (await balanceOf(me.publicKey()))) throw rule(34);
+    const asks = !draft.here && ownWallet() !== null;
+    const me = await (asks ? payer(draft.gift) : setUp(draft.gift));
+    if (draft.gift > (await balanceOf(me.address))) throw rule(34);
     step('locks');
     const link = newLink();
     const round = roundAt(typeof draft.opensAt === 'number' ? draft.opensAt : draft.opensAt());
     const sealed = await seal(draft.content, draft.outside, link, round);
     if (sealed.length > MAX_SEALED) throw rule(11);
     const claim = Keypair.fromRawEd25519Seed(Buffer_(await claimSeed(link)));
-    step('ledger');
+    if (!asks) step('ledger');
     const readers = draft.title ? list([symbol('Everyone'), struct({ title: text(draft.title), secret: bytes(link) })]) : list([symbol('Link')]);
     const sealing = struct({ round: u64(round), claim_key: bytes(claim.rawPublicKey()), readers });
     const print = hex(await digest(sealed));
-    holdLetter({ hash: print, link: linkText(link), ...draft.outside, writer: me.publicKey(), after: await countLetters(), at: Date.now(), gift: draft.gift });
-    const { hash, value } = await send(me, letters('seal', who(me.publicKey()), sealing, bytes(sealed))).catch((error: unknown) => {
+    const after = await countLetters();
+    const call = letters('seal', who(me.address), sealing, bytes(sealed));
+    // While somebody reads what their wallet shows, others seal letters too, and this one gets a later number.
+    if (asks) call.spare = Array.from({ length: SPARE_NUMBERS }, (_, more) => letterKey(after + more));
+    const { hash, value } = await send(asks ? heard(me, () => step('confirm')) : me, call, (dropped) => {
+      // Whoever thought it over for longer than the letter was to wait would be refused by the contract.
+      if (timeOf(round) <= Date.now() + 5_000) throw trouble('SlowHand');
+      step('ledger');
+      holdLetter({ hash: print, link: linkText(link), ...draft.outside, writer: me.address, after, at: dropped - VALID_FOR * 1000, gift: draft.gift });
+    }).catch((error: unknown) => {
       // Only after a lost answer may the letter still be there. `findHeld` looks for it later.
       if (!(error instanceof LetterError && error.code === 'Lost')) letGo(print);
       throw error;
@@ -269,9 +323,11 @@ export function sealLetter(draft: Draft, step: (now: 'wallet' | 'locks' | 'ledge
     const made: Sealed = { id: value as number, link: linkText(link), hash };
     keepLetter({ id: made.id, link: made.link, ...draft.outside, mine: true });
     if (draft.gift > 0) {
-      step('money');
-      nowPaying(print);
-      await send(me, letters('give', u32(made.id), who(me.publicKey()), i128(toUnits(draft.gift)))).catch((error: unknown) => {
+      if (!asks) step('money');
+      await send(asks ? heard(me, () => step('confirmMoney')) : me, letters('give', u32(made.id), who(me.address), i128(toUnits(draft.gift))), (dropped) => {
+        step('money');
+        nowPaying(print, dropped - VALID_FOR * 1000);
+      }).catch((error: unknown) => {
         made.unpaid = error instanceof LetterError ? error : trouble('Unexpected');
       });
     }
@@ -315,22 +371,26 @@ export async function findHeld(): Promise<Arrived[]> {
   return arrived;
 }
 
-export const giveMoney = (id: number, cents: number): Promise<Sent> =>
+/** `step` hears when a connected wallet asks and when the money is on its way. */
+export const giveMoney = (id: number, cents: number, step: (now: 'confirmMoney' | 'money') => void = () => {}): Promise<Sent> =>
   alone(async () => {
-    const me = await setUp(cents);
-    return send(me, letters('give', u32(id), who(me.publicKey()), i128(toUnits(cents))));
+    const me = await payer(cents);
+    return send(ownWallet() ? heard(me, () => step('confirmMoney')) : me, letters('give', u32(id), who(me.address), i128(toUnits(cents))), () => step('money'));
   });
 
-/** Moves the money of an opened letter into the wallet of this browser. */
+/** Moves the money of an opened letter into the connected wallet, or into the one of this browser. */
 export const takeMoney = (id: number, link: string): Promise<Sent> =>
   alone(async () => {
     const claim = Keypair.fromRawEd25519Seed(Buffer_(await claimSeed(linkBytes(link))));
-    const me = await setUp();
+    // Receiving needs no signature, so a connected wallet is not asked.
+    const own = ownWallet();
+    const me = await (own ? errand() : setUp());
+    const to = own ?? me.address;
     const number = new Uint8Array(4);
     new DataView(number.buffer).setUint32(0, id);
-    const message = [new TextEncoder().encode('winslow take'), who(NETWORK.letters).toXdr(), number, who(me.publicKey()).toXdr()];
+    const message = [new TextEncoder().encode('winslow take'), who(NETWORK.letters).toXdr(), number, who(to).toXdr()];
     const whole = Uint8Array.from(message.flatMap((piece) => [...piece]));
-    return send(me, letters('take', u32(id), who(me.publicKey()), bytes(claim.sign(Buffer_(whole)))));
+    return send(me, letters('take', u32(id), who(to), bytes(claim.sign(Buffer_(whole)))));
   });
 
 /** Sends money that nobody took for a year back to the writer. */

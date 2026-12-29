@@ -49,3 +49,6 @@ export function left(from: number, to: number): { big: string; rest: string } {
   if (seconds < 100) return { big: count(seconds, 'second'), rest: '' };
   return { big: time, rest: '' };
 }
+
+/** The two ends of an address, which is how wallets show it. */
+export const short = (address: string): string => `${address.slice(0, 4)}…${address.slice(-4)}`;

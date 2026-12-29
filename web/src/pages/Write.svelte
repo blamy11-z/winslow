@@ -6,15 +6,16 @@
   import { desk } from '../lib/desk.svelte.ts';
   import { added, chosen, dropDraft, saveDraft, savedDraft } from '../lib/draft.ts';
   import { trouble } from '../lib/errors.ts';
-  import { sealLetter } from '../lib/letters.ts';
+  import { sealLetter, topUp } from '../lib/letters.ts';
   import { LONGEST_VOICE, checkPhoto, mediaUrl, preparePhoto, recordVoice } from '../lib/media.ts';
   import { Motion, OPEN } from '../lib/motion.svelte.ts';
   import { MOMENTS, REASONS, forField, momentOf, type Choice } from '../lib/presets.ts';
   import { go, route } from '../lib/router.svelte.ts';
   import { MAX_SEALED, type Picture } from '../lib/sealing.ts';
-  import { LOOK_FOR, board, complain, held, loadBoard, most, owed, refreshMe, say, time, tooMuch } from '../lib/state.svelte.ts';
+  import { LOOK_FOR, act, board, complain, held, loadBoard, me, most, owed, refreshMe, say, time, tooMuch } from '../lib/state.svelte.ts';
   import Cover from '../parts/Cover.svelte';
   import Dollars from '../parts/Dollars.svelte';
+  import Payer from '../parts/Payer.svelte';
   import Title from '../parts/Title.svelte';
   import Voice from '../parts/Voice.svelte';
 
@@ -93,13 +94,18 @@
   }
 
   const STEPS = [
-    ['wallet', 'Getting your test wallet ready'],
+    ['wallet', 'Getting your wallet ready'],
     ['locks', 'Locking it in your browser'],
+    ['confirm', 'Confirm it in your wallet'],
     ['ledger', 'Writing it to the ledger'],
+    ['confirmMoney', 'Now confirm the money'],
     ['money', 'Putting the money in'],
   ] as const;
   const step = $derived(desk.sealing?.step);
   const at = $derived(STEPS.findIndex(([name]) => name === step));
+  const asking = $derived(step === 'confirm' || step === 'confirmMoney');
+  /** A wallet that asks needs a part of the minute for itself. */
+  const soon = $derived(me.own ? { ms: 120_000, words: 'two minutes' } : { ms: 60_000, words: 'one minute' });
   let room = $state(0.2);
   const pose = $derived.by(() => {
     const now = desk.sealing?.motion.pose ?? OPEN;
@@ -109,13 +115,21 @@
   let slow = $state(false);
   $effect(() => {
     slow = false;
-    if (!step) return;
+    if (!step || asking) return;
     const timer = setTimeout(() => (slow = true), 20_000);
     return () => clearTimeout(timer);
   });
 
   /** A letter whose page was closed too early can still arrive for this long. A second one is only sealed after that. */
   const looking = $derived(!step && held.since > 0 && time.now - held.since < LOOK_FOR);
+
+  let filling = $state(false);
+  async function fill() {
+    filling = true;
+    await act(topUp, '$500 of play money is in your wallet.');
+    await refreshMe();
+    filling = false;
+  }
 
   const cents = $derived(everyone || !money ? 0 : Math.round((gift ?? 0) * 100));
   const missing = $derived.by(() => {
@@ -138,7 +152,8 @@
     if (step || looking) return;
     if (missing) return hint?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     const motion = new Motion(OPEN);
-    desk.sealing = { address, to: to.trim(), from: from.trim(), text: text.slice(0, 420), opensAt: choice === 'minute' ? null : opensAt, motion, step: 'wallet' };
+    desk.sealing = { address, to: to.trim(), from: from.trim(), text: text.slice(0, 420), opens: choice === 'minute' ? `in ${soon.words}` : `on ${longDay(opensAt)}`, asks: me.own ? (cents ? 'twice' : 'once') : '', motion, step: 'wallet' };
+    const wait = soon.ms;
     // The button is often far down the page, and what happens now is shown at the top.
     scrollTo({ top: 0, behavior: 'instant' });
     const shut = motion.close();
@@ -149,7 +164,7 @@
         {
           content: { text: text.trim(), photo: small, voice },
           outside: { to: to.trim(), from: from.trim() },
-          opensAt: choice === 'minute' ? () => Date.now() + 60_000 : opensAt,
+          opensAt: choice === 'minute' ? () => Date.now() + wait : opensAt,
           gift: cents,
           title: everyone ? title.trim() : undefined,
         },
@@ -208,6 +223,7 @@
             <div class="line gift">
               <Dollars bind:value={gift} placeholder="50" label="Money in the letter, in dollars" over={cents > most()} />
               <span class={['small', { much: cents > most() }]} role="status">{cents > most() ? tooMuch() : `Play money, up to ${usd(most())}. Only whoever opens the letter can take it.`}</span>
+              {#if me.own && cents > most() && most() < 50_000}<button type="button" class="link small" disabled={filling} onclick={fill}>{filling ? 'Adding it…' : 'Add $500 to it'}</button>{/if}
               <button type="button" class="link small" onclick={() => { money = false; gift = null; }}>Take it out</button>
             </div>
           {/if}
@@ -218,22 +234,22 @@
       <div class="tools">
         <label class="btn quiet slim">{photo ? 'Change the photo' : 'Add a photo'}<input class="sr" type="file" accept="image/*" onchange={(e) => void choose(e.currentTarget)} /></label>
         <button type="button" class={['btn slim', { quiet: !recorder }]} onclick={record}>{recorder ? 'Stop' : voice ? 'Record again' : 'Record your voice'}</button>
-        {#if !money && !everyone}<button type="button" class="btn quiet slim" onclick={() => { money = true; gift ??= Math.min(5000, most()) / 100; }}>Put money in</button>{/if}
+        {#if !money && !everyone}<button type="button" class="btn quiet slim" onclick={() => { money = true; gift ??= Math.min(5000, most() || 5000) / 100; }}>Put money in</button>{/if}
       </div>
     </div>
 
     <aside>
       <fieldset>
         <legend>When does it open?</legend>
-        <p class="day">{choice === 'minute' ? 'In one minute' : Number.isFinite(opensAt) ? longDay(opensAt) : 'Pick a day'}</p>
+        <p class="day">{choice === 'minute' ? `In ${soon.words}` : Number.isFinite(opensAt) ? longDay(opensAt) : 'Pick a day'}</p>
         <div class="chips">
           {#each MOMENTS as moment (moment.choice)}
-            <button type="button" aria-pressed={choice === moment.choice} onclick={() => { choice = moment.choice; own = forField(moment.at(opened)); }}>{moment.label}</button>
+            <button type="button" aria-pressed={choice === moment.choice} onclick={() => { choice = moment.choice; own = forField(moment.at(opened)); }}>{moment.choice === 'minute' ? `In ${soon.words}` : moment.label}</button>
           {/each}
           <button type="button" aria-pressed={choice === 'own'} onclick={() => (choice = 'own')}>Pick a day</button>
         </div>
         {#if choice === 'own'}<label class="field own"><span class="sr">Day and time</span><input type="datetime-local" bind:value={own} max="2126-01-01T00:00" /></label>{/if}
-        <p class="muted small">{choice === 'minute' ? 'One minute after you seal it. Good for trying it out.' : Number.isFinite(opensAt) ? `${when(opensAt)}, by the clock of this device.` : ''}</p>
+        <p class="muted small">{choice === 'minute' ? (me.own ? 'Counted from the button, so that there is time to confirm it in your wallet.' : 'One minute after you seal it. Good for trying it out.') : Number.isFinite(opensAt) ? `${when(opensAt)}, by the clock of this device.` : ''}</p>
       </fieldset>
 
       <fieldset>
@@ -248,7 +264,8 @@
 
       <p class={['hint', { looking }]} role="status" bind:this={hint}>{looking ? 'The last letter you sealed is still on its way. One moment.' : asked ? missing : ''}</p>
       <button class="btn seal" disabled={looking}>{cents && cents <= most() ? `Seal it with ${usd(cents)} inside` : 'Seal it'}</button>
-      <p class="small muted">Once it is sealed you cannot read it, change it or take it back.</p>
+      <p class="small muted"><Payer ours="A test wallet in this browser signs it." mine={(address) => `Your wallet ${address} signs it. It asks you ${cents ? 'twice, for the letter and for the money' : 'first'}.`} /></p>
+      <p class="small muted wiped">Once it is sealed you cannot read it, change it or take it back.</p>
       {#if choice !== 'minute'}<p class="small muted wiped">This is Stellar’s test network. It is wiped a few times a year, and the letters go with it. Keep a copy of anything that matters.</p>{/if}
     </aside>
   </form>
@@ -262,7 +279,7 @@
         {#snippet pocket()}
           <div class="steps" role="status">
             <p class="now">{STEPS[at]?.[1]}…</p>
-            <p>{!online.current ? 'No connection right now. We keep trying.' : slow ? 'The network is slow today. Keep this page open.' : `It opens ${letter.opensAt === null ? 'in one minute' : `on ${longDay(letter.opensAt)}`}.`}</p>
+            <p>{!online.current ? 'No connection right now. We keep trying.' : step === 'confirm' ? `Varial opens a window of its own.${letter.asks === 'twice' ? ' It asks twice: first for the letter, then for the money.' : ''}` : step === 'confirmMoney' ? 'The letter is sealed. This is the second and last question.' : slow ? 'The network is slow today. Keep this page open.' : `It opens ${letter.opens}.`}</p>
           </div>
         {/snippet}
       </Cover>
@@ -294,6 +311,7 @@
   .line .link, .photo .link { white-space: nowrap; margin-left: auto; }
   .photo .link { margin-left: 0; }
   .gift { color: var(--muted); }
+  .gift .link { min-height: 44px; margin-block: -10px; }
   .gift :global(label) { flex: none; font: 400 36px / 1.3 var(--serif); letter-spacing: -0.03em; color: var(--ink); }
   .much { color: var(--stop); font-weight: 500; }
   .tools { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; padding-top: 24px; border-top: 1px solid var(--line); }

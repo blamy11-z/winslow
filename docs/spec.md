@@ -67,6 +67,16 @@ State is written before money goes out. Money that comes in is counted by what a
 
 Rent is paid 30 days ahead, or for the network's minimum if that is longer. After that the entry is archived, not deleted. The next call that touches the letter restores it and pays for that. The site reads an archived letter by rehearsing a call to the `letter` view.
 
+## Who signs
+
+`seal` and `give` need the signature of the address they name. By default that is a test key the site makes and keeps in the browser. Somebody can connect Varial instead, the wallet that was called Freighter: the site learns the address and nothing else, and asks the extension to sign each call. It has three minutes for that. What comes back is sent only if it is the same call, by its hash, with a valid signature of the connected address.
+
+`mint_test`, `take`, `strike` and `give_back` need no signature of the person they are for, so the browser's own key sends them and the wallet is not asked. The money still goes to the connected address: `take` names it inside `proof`.
+
+A call must name the entries it touches, and a letter's number depends on who comes first. So that nobody is asked twice because somebody else sealed a letter in the meantime, the call names the next twelve numbers. It uses one.
+
+The link is saved after the wallet has signed and before the call leaves, so a "no" leaves nothing behind, and a page that closes in between can still find the letter.
+
 ## The clock
 
 drand quicknet, chain `52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971`: a round every 3 seconds since August 23, 2023, scheme `bls-unchained-g1-rfc9380`. A moment becomes the first round signed at or after it, so a letter opens at most three seconds late and never early.
@@ -75,7 +85,7 @@ The site asks four public relays, one after the other. A relay cannot lie: tlock
 
 ## Choices we would make again
 
-- **No accounts.** The link is the whole access. That makes losing it final, and the site says so before and after sealing.
+- **No accounts.** The link is the whole access, and a connected wallet changes nothing about that. That makes losing it final, and the site says so before and after sealing.
 - **The link seals the money too.** One secret to hand over instead of two.
 - **Titles of public letters are plain text.** A prediction is worth something only if everyone can see today that it exists.
 - **The link is saved before the letter leaves.** If the page closes while a letter is being sealed, the site finds it again by its fingerprint.

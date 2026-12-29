@@ -3,18 +3,18 @@
   import { onDestroy } from 'svelte';
   import { signatureOf } from '../lib/clock.ts';
   import { LetterError } from '../lib/errors.ts';
-  import { explorer, openLetter, readLetter, sealLetter, type Letter, type Sealed } from '../lib/letters.ts';
+  import { explorer, openLetter, readLetter, sealLetter, type Letter, type Sealed, type Step } from '../lib/letters.ts';
   import { Motion, OPEN } from '../lib/motion.svelte.ts';
   import { board, complain, refreshMe, time } from '../lib/state.svelte.ts';
   import { markRead } from '../lib/wallet.ts';
   import Cover from './Cover.svelte';
 
-  const STEPS = { wallet: 'Getting a test wallet', locks: 'Locking it in your browser', ledger: 'Writing it to the ledger', money: '' };
+  const STEPS: Partial<Record<Step, string>> = { wallet: 'Getting a test wallet', locks: 'Locking it in your browser', ledger: 'Writing it to the ledger' };
   /** Shut, the envelope stands halfway: the room above and below it is the same. */
   const REST = 0.5;
 
   let words = $state('');
-  let step = $state<keyof typeof STEPS>();
+  let step = $state<Step>();
   let sealed = $state<Sealed>();
   let letter = $state<Letter>();
   let refused = $state('');
@@ -44,7 +44,7 @@
     const shut = motion.close(REST);
     try {
       const text = words.trim();
-      sealed = await sealLetter({ content: { text }, outside: { to: 'You', from: 'You, a minute ago' }, opensAt: () => Date.now() + 60_000, gift: 0 }, (now) => (step = now));
+      sealed = await sealLetter({ content: { text }, outside: { to: 'You', from: 'You, a minute ago' }, opensAt: () => Date.now() + 60_000, gift: 0, here: true }, (now) => (step = now));
       letter = await readLetter(sealed.id);
       void refreshMe();
       board.count = Math.max(board.count, sealed.id + 1);

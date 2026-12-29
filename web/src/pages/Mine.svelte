@@ -1,10 +1,10 @@
 <script lang="ts">
   import { desk } from '../lib/desk.svelte.ts';
-  import { usd } from '../lib/format.ts';
   import { readLetters, type Letter } from '../lib/letters.ts';
-  import { complain, held, me, refreshMe, time } from '../lib/state.svelte.ts';
+  import { complain, held, refreshMe, time } from '../lib/state.svelte.ts';
   import { keptLetters } from '../lib/wallet.ts';
   import Letters from '../parts/Letters.svelte';
+  import Purse from '../parts/Purse.svelte';
 
   let kept = $state.raw(keptLetters());
   let found = $state.raw<Letter[]>([]);
@@ -34,7 +34,7 @@
   {:else}
     <div class="acts"><a class="btn" href="#/write">Write a letter</a><a class="btn quiet" href="#/everyone">Read the open ones</a></div>
   {/if}
-  {#if me.address && me.balance !== null}<p class="wallet muted">Your test wallet holds <b class="num">{usd(me.balance)}</b> of play money, for letters you put money in or take it out of.</p>{/if}
+  <Purse />
 </main>
 
 <style>
@@ -42,8 +42,6 @@
   .top p { max-width: 46ch; padding-bottom: 8px; }
   .shelf { margin-top: clamp(48px, 5vw, 84px); }
   .acts { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 36px; }
-  .wallet { margin-top: clamp(56px, 6vw, 96px); }
-  .wallet b { color: var(--ink); }
   @media (max-width: 860px) {
     .top { grid-template-columns: 1fr; }
   }
