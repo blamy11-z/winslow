@@ -143,9 +143,17 @@
   /** Money that should have been sealed inside and was not, in cents, and money that has left and was not seen inside yet. */
   let lacking = $state(untrack(() => keptLetter(id)?.owed ?? 0));
   let coming = $state.raw(untrack(() => keptLetter(id)?.coming));
-  const asked = untrack(() => (desk.doing?.id === id ? desk.doing.cents : 0));
-  let amount = $state<number | null>(untrack(() => asked || lacking) / 100 || 25);
-  let giving = $state(untrack(() => asked + lacking > 0));
+  let amount = $state<number | null>(untrack(() => lacking) / 100 || 25);
+  let giving = $state(untrack(() => lacking > 0));
+  const paying = $derived(working === 'money' || working === 'confirmMoney');
+  /** Whether the page has a field for money right now. Not while some is on its way. */
+  const asking = $derived(giving && !due && (paying || !coming));
+  // Begun by this page before it was left, or by the sealing that is not quite over.
+  $effect(() => {
+    if (!paying || !desk.doing) return;
+    amount = desk.doing.cents / 100;
+    giving = true;
+  });
   /** What this browser knows about the money. Another tab may have paid in the meantime. */
   function recall() {
     const { owed = 0, coming: now } = keptLetter(id) ?? {};
@@ -274,7 +282,7 @@
               <div class="acts"><button type="button" class="btn" onclick={open} disabled={opening}>{opening ? 'Opening…' : 'Open the letter'}</button></div>
             {:else}
               <p class="big num">{wait.big}</p>
-              <p class={['wait', { no: refused }]} role="status">{#if refused}{refused}{:else if lacking && !inside}<span class="no">Its {usd(lacking)} is not inside yet.</span>{' '}You can put it in below.{:else if coming && !working}Its {usd(coming.cents)} is on the way. That usually takes a few seconds.{:else if handOver}Until {when(letter.opensAt)}. The link is the only way in, and we do not have a copy.{:else}{#if wait.rest}and <span class="num">{wait.rest}</span>,{' '}{/if}until{' '}{when(letter.opensAt)}{/if}</p>
+              <p class={['wait', { no: refused }]} role="status">{#if refused}{refused}{:else if lacking && !paying}<span class="no">{inside ? 'Another' : 'Its'} {usd(lacking)} is not inside yet.</span>{' '}You can put it in below.{:else if coming && !working}{inside ? 'Another' : 'Its'} {usd(coming.cents)} is on the way. That usually takes a few seconds.{:else if handOver}Until {when(letter.opensAt)}. The link is the only way in, and we do not have a copy.{:else}{#if wait.rest}and <span class="num">{wait.rest}</span>,{' '}{/if}until{' '}{when(letter.opensAt)}{/if}</p>
               <div class="acts">
                 {#if handOver}<button type="button" class="btn" onclick={() => copy(url, 'The link is copied.')}>Copy the link</button>{/if}
                 <button type="button" class="btn quiet" onclick={pull}>Try to open it now</button>
@@ -304,9 +312,9 @@
         <div><span>Sealed</span><span>{when(letter.sealedAt)}</span></div>
         <div><span>Kept by</span><a href="{NETWORK.explorer}/ledger/{letter.ledger}" target="_blank" rel="noreferrer">Stellar, ledger {letter.ledger.toLocaleString('en-US')}</a></div>
         {#if !letter.everyone}
-          <div class={{ giving: giving && !due && (working || !coming) }}>
-            <span>Money inside</span>
-            {#if giving && !due && (working || !coming)}
+          <div class={{ giving: asking }}>
+            <span>Money inside{#if inside && asking}, {usd(inside)} so far{/if}</span>
+            {#if asking}
               <form onsubmit={(e) => { e.preventDefault(); void give(); }}><Dollars bind:value={amount} label="How much to put in, in dollars" over={cents > most()} /><button class="btn slim" disabled={Boolean(working)}>{working === 'confirmMoney' ? 'Confirm in Varial…' : working === 'money' ? 'Putting it in…' : 'Put it in'}</button>{#if working === 'confirmMoney'}<button type="button" class="link small" onclick={stopAsking}>Cancel</button>{:else}{#if lacking && !working}<button type="button" class="link small" onclick={leaveOut}>Leave it out</button>{/if}<span class={['small', cents > most() ? 'no' : 'muted']} role="status">{cents > most() ? tooMuch() : `Up to ${usd(most())}.`}</span>{/if}</form>
               <p class="small muted from"><Payer ours="From the test wallet in this browser." mine={(address) => `From your wallet ${address}.`} />{#if me.own && cents > most() && most() < 50_000}{' '}<button type="button" class="link" disabled={Boolean(working)} onclick={() => act('fill', topUp, filled())}>{working === 'fill' ? 'Adding it…' : 'Add $500 to it'}</button>{/if}</p>
             {:else}<span><b class="num">{usd(inside)}</b>{#if coming && !working}{' '}<span class="muted">and {usd(coming.cents)} is on the way</span>{:else if !due} <button type="button" class="link add" onclick={() => { giving = true; amount = Math.min(amount ?? 25, (most() || 2500) / 100); }}>{inside ? 'Add more' : 'Add some'}</button>{/if}</span>{/if}

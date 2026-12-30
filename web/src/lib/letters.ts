@@ -319,8 +319,8 @@ async function put(me: Signer, id: number, cents: number, had: number, leaving: 
   }
 }
 
-/** Seals a letter and puts the money in. `step` hears what is going on. */
-export function sealLetter(draft: Draft, step: (now: Step) => void = () => {}): Promise<Sealed> {
+/** Seals a letter and puts the money in. `step` hears what is going on, and which letter it is once that is known. */
+export function sealLetter(draft: Draft, step: (now: Step, made?: Sealed) => void = () => {}): Promise<Sealed> {
   return alone(async () => {
     if (typeof draft.opensAt === 'number' && draft.opensAt <= Date.now()) throw rule(10);
     step('wallet');
@@ -354,9 +354,9 @@ export function sealLetter(draft: Draft, step: (now: Step) => void = () => {}): 
     const made: Sealed = { id: value as number, link: linkText(link), hash };
     keepLetter({ id: made.id, link: made.link, ...draft.outside, mine: true });
     if (draft.gift > 0) {
-      if (!asks) step('money');
-      await put(asks ? heard(me, () => step('confirmMoney')) : me, made.id, draft.gift, 0, (dropped) => {
-        step('money');
+      step(asks ? 'ledger' : 'money', made);
+      await put(asks ? heard(me, () => step('confirmMoney', made)) : me, made.id, draft.gift, 0, (dropped) => {
+        step('money', made);
         nowPaying(print, dropped - VALID_FOR * 1000);
       }).catch((error: unknown) => {
         made.unpaid = error instanceof LetterError ? error : trouble('Unexpected');

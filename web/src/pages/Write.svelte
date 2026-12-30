@@ -156,6 +156,7 @@
     const motion = new Motion(OPEN);
     desk.sealing = { address, to: to.trim(), from: from.trim(), text: text.slice(0, 420), opens: choice === 'minute' ? `in ${soon.words}` : `on ${longDay(opensAt)}`, asks: me.own ? (cents ? 'twice' : 'once') : '', motion, step: 'wallet' };
     const wait = soon.ms;
+    const sum = cents;
     // The button is often far down the page, and what happens now is shown at the top.
     scrollTo({ top: 0, behavior: 'instant' });
     const shut = motion.close();
@@ -167,27 +168,34 @@
           content: { text: text.trim(), photo: small, voice },
           outside: { to: to.trim(), from: from.trim() },
           opensAt: choice === 'minute' ? () => Date.now() + wait : opensAt,
-          gift: cents,
+          gift: sum,
           title: everyone ? title.trim() : undefined,
         },
-        (now) => { if (desk.sealing) desk.sealing.step = now; },
+        (now, sealed) => {
+          if (desk.sealing) desk.sealing.step = now;
+          // The letter is under Yours by now, and its page has to know that its money is being asked for.
+          if (sealed) desk.doing = { id: sealed.id, link: sealed.link, name: now === 'confirmMoney' ? now : 'money', cents: sum };
+        },
       );
       await shut;
       await motion.seal();
       void loadBoard();
       void refreshMe();
-      // Its page may be open already, from Yours.
-      desk.news = { id: made.id, letter: undefined, paid: false };
+      desk.doing = undefined;
+      desk.news = { id: made.id, letter: undefined, paid: sum > 0 && !made.unpaid };
       // Whoever went to another page meanwhile is not pulled away from it, but is told where the letter is.
       const page = `l/${made.id}/${made.link}`;
       const here = route.page === 'write';
-      const away = here ? {} : { page };
-      if (made.unpaid?.code === 'Lost') say(`The letter is sealed. The connection broke before we heard whether its ${usd(cents)} went in. Its page keeps looking.`, { bad: true, ...away });
-      else if (made.unpaid?.code === 'Stopped') say(`The letter is sealed without its ${usd(cents)}. You can still add it ${here ? 'below' : 'on its page'}.`, away);
+      // Its page may be open already, from Yours.
+      const there = here || (route.page === 'l' && Number(route.arg) === made.id);
+      const away = there ? {} : { page };
+      if (made.unpaid?.code === 'Lost') say(`The letter is sealed. The connection broke before we heard whether its ${usd(sum)} went in. Its page keeps looking.`, { bad: true, ...away });
+      else if (made.unpaid?.code === 'Stopped') say(`The letter is sealed without its ${usd(sum)}. You can still add it ${there ? 'below' : 'on its page'}.`, away);
       else if (made.unpaid) {
-        owe(made.id, cents);
-        say(`The letter is sealed, but its ${usd(cents)} did not go in. ${made.unpaid.message}`, { bad: true, ...away });
+        owe(made.id, sum);
+        say(`The letter is sealed, but its ${usd(sum)} did not go in. ${made.unpaid.message}`, { bad: true, ...away });
       } else if (here) say('Sealed. Nobody can open it now, and that includes you.', { hash: made.hash });
+      else if (there) say(sum ? `Sealed, with ${usd(sum)} inside.` : 'Sealed. Nobody can open it now, and that includes you.', { hash: made.hash });
       else say('Your letter is sealed, and its link is ready.', { page });
       if (here) go(page);
       desk.sealing = undefined;
@@ -195,6 +203,7 @@
       dropDraft();
     } catch (error) {
       // The words, the day and the money are still where they were. Whoever is on another page is told the way back.
+      desk.doing = undefined;
       const here = route.page === 'write';
       say(error instanceof Error ? error.message : trouble('Unexpected').message, { bad: true, page: here ? '' : `write/${began}` });
       if (here) await shut;
