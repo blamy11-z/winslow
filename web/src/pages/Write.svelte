@@ -15,6 +15,7 @@
   import { MAX_SEALED, type Picture } from '../lib/sealing.ts';
   import { LOOK_FOR, act, board, complain, filled, held, hush, loadBoard, me, most, refreshMe, say, stopAsking, time, tooMuch } from '../lib/state.svelte.ts';
   import Cover from '../parts/Cover.svelte';
+  import Day from '../parts/Day.svelte';
   import Dollars from '../parts/Dollars.svelte';
   import Payer from '../parts/Payer.svelte';
   import Title from '../parts/Title.svelte';
@@ -136,7 +137,6 @@
   const missing = $derived.by(() => {
     if (recorder) return 'Stop the recording first.';
     if (!text.trim() && !photo && !voice) return 'Write something, or add a photo or your voice.';
-    if (!Number.isFinite(opensAt)) return 'Pick a day and a time.';
     if (bytes > LONGEST_BYTES) return `The letter is too long to be sealed in one piece. Take out about ${Math.ceil((bytes - LONGEST_BYTES) / (bytes / text.length)).toLocaleString('en-US')} characters.`;
     if (photo && MAX_SEALED - 3_000 - bytes - (voice?.bytes.length ?? 0) < 12_000) return 'There is no room left for the photo. Make the text shorter, or leave the photo out.';
     if (choice === 'own' && opensAt <= Date.now()) return 'Pick a moment in the future.';
@@ -255,15 +255,15 @@
     <aside>
       <fieldset>
         <legend>When does it open?</legend>
-        <p class="day">{choice === 'minute' ? `In ${soon.words}` : Number.isFinite(opensAt) ? longDay(opensAt) : 'Pick a day'}</p>
+        <p class="day">{choice === 'minute' ? `In ${soon.words}` : longDay(opensAt)}</p>
         <div class="chips">
           {#each MOMENTS as moment (moment.choice)}
             <button type="button" aria-pressed={choice === moment.choice} onclick={() => { choice = moment.choice; own = forField(moment.at(opened)); }}>{moment.choice === 'minute' ? `In ${soon.words}` : moment.label}</button>
           {/each}
           <button type="button" aria-pressed={choice === 'own'} onclick={() => (choice = 'own')}>Pick a day</button>
         </div>
-        {#if choice === 'own'}<label class="field own"><span class="sr">Day and time</span><input type="datetime-local" bind:value={own} max="2126-01-01T00:00" /></label>{/if}
-        <p class="muted small">{choice === 'minute' ? (me.own ? 'Counted from the button, so that there is time to confirm it in your wallet.' : 'One minute after you seal it. Good for trying it out.') : Number.isFinite(opensAt) ? `${when(opensAt)}, by the clock of this device.` : ''}</p>
+        {#if choice === 'own'}<div class="own"><Day bind:value={own} now={time.now} /></div>{/if}
+        <p class="muted small">{choice === 'minute' ? (me.own ? 'Counted from the button, so that there is time to confirm it in your wallet.' : 'One minute after you seal it. Good for trying it out.') : opensAt <= time.now ? 'That moment has passed already. Pick a later one.' : `${when(opensAt)}, by the clock of this device.`}</p>
       </fieldset>
 
       <fieldset>
