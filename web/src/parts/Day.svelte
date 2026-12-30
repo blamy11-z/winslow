@@ -152,8 +152,13 @@
 
   @media (pointer: coarse) {
     .cal { --cell: 44px; }
-    .arrow { width: 40px; }
     .half button { height: 44px; }
     input { height: 42px; }
+  }
+  @media (max-width: 359px) {
+    .cal { padding-inline: 8px; }
+    .turn { font-size: 17px; }
+    .month { width: 84px; }
+    .arrow { width: 32px; }
   }
 </style>
