@@ -42,11 +42,12 @@ async function onTestNetwork(): Promise<void> {
 /** Asks for the address. The wallet shows its own window the first time. */
 export async function connect(): Promise<string> {
   if (!(await isThere())) throw trouble('NoWallet');
+  // Access is given for one network only. On the wrong one, somebody would have to give it twice.
+  await onTestNetwork();
   const { requestAccess } = await sdk();
   const { address, error } = await within(TIME_TO_CONFIRM, requestAccess());
   if (error) throw failed(error);
   if (!address) throw trouble('NoSignature');
-  await onTestNetwork();
   return address;
 }
 

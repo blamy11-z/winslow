@@ -55,6 +55,13 @@ test('no is an answer', async () => {
   expect(await code(connect())).toBe('Declined');
 });
 
+test('a wallet on another network hears that before it is asked for access, which it gives for one network only', async () => {
+  wallet.requestAccess.mockClear();
+  wallet.getNetworkDetails.mockResolvedValue({ networkPassphrase: 'Public Global Stellar Network ; September 2015' });
+  expect(await code(connect())).toBe('OtherNetwork');
+  expect(wallet.requestAccess).not.toHaveBeenCalled();
+});
+
 test('a wallet that is missing or set to real money is not used', async () => {
   wallet.getNetworkDetails.mockResolvedValue({ networkPassphrase: 'Public Global Stellar Network ; September 2015' });
   expect(await code(connect())).toBe('OtherNetwork');

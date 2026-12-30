@@ -37,7 +37,7 @@ Node 22.12 or newer. One command, no keys and no settings:
 npm start
 ```
 
-It installs, builds and opens the site at http://localhost:4180. The site talks to Stellar's test network and to the public clock directly; there is no server of ours. A test wallet is made in the browser the first time you seal something, so there is nothing to set up. To use a wallet of your own, connect [Varial](https://varialwallet.com) (it used to be called Freighter) under *Yours*, set to Test Net. It then signs what you seal and what you pay, *Add $500* puts play money in it, and money you take out of a letter goes there.
+It installs, builds and opens the site at http://localhost:4180. The site talks to Stellar's test network and to the public clock directly; there is no server of ours. A test wallet is made in the browser the first time you seal something, so there is nothing to set up. To use a wallet of your own, connect [Varial](https://varialwallet.com) (it used to be called Freighter) under *Yours*, set to Test Net. It then signs what you seal and what you pay, *Add $500* puts play money in it, and money you take out of a letter goes there. Varial signs only for sites with a certificate, so on `localhost` first allow others in its Settings, under Security and Advanced settings. The live site needs nothing.
 
 | | |
 |---|---|
