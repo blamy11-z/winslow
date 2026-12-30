@@ -102,8 +102,9 @@
 {/snippet}
 
 {#snippet field(name: Field, label: string, width: number)}
+  <!-- A press selects the whole number, so that the next digit begins a new one. Unless mouseup is stopped, the browser puts its cursor into the middle after the click. -->
   <input type="text" inputmode="numeric" autocomplete="off" aria-label={label} style:width="{width}ch" value={shown(name)}
-    oninput={(e) => { type(name, e as InputEvent & { currentTarget: HTMLInputElement }); e.currentTarget.value = shown(name); }} onfocus={(e) => e.currentTarget.select()} onclick={(e) => e.currentTarget.select()} onblur={() => (typing = null)} onkeydown={(e) => nudge(e, name)} />
+    oninput={(e) => { type(name, e as InputEvent & { currentTarget: HTMLInputElement }); e.currentTarget.value = shown(name); }} onfocus={(e) => e.currentTarget.select()} onmouseup={(e) => e.preventDefault()} onclick={(e) => e.currentTarget.select()} onblur={() => (typing = null)} onkeydown={(e) => nudge(e, name)} />
 {/snippet}
 
 <div class="cal" role="group" aria-label="Day and time">

@@ -166,7 +166,11 @@ const AGAIN = 'winslow.connect';
 
 /** Connects a wallet. If none was found before, the page is loaded again first: an extension gets into a page only while it loads, and one may have been added since. */
 export async function joinOwn(hint: () => HTMLElement | undefined): Promise<void> {
-  if (own.missing) return reloadForOwn();
+  if (own.missing) {
+    // The hint may have been asked for on another page. After the reload the page stands where it stands now.
+    hint()?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    return reloadForOwn();
+  }
   await connectOwn();
   if (!own.missing) return;
   // What to do next stands under the button, which may be the last thing a low window shows.
