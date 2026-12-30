@@ -1,10 +1,14 @@
 <script lang="ts">
+  import { route } from '../lib/router.svelte.ts';
   import { note } from '../lib/state.svelte.ts';
+
+  /** Nobody is sent to the page they are on. */
+  const here = $derived(note.page.split('/').slice(0, 2).join('/') === (route.arg ? `${route.page}/${route.arg}` : route.page));
 </script>
 
 <div class={['note', { on: note.on, bad: note.bad }]} role="status">
   <span>{note.text}</span>
-  {#if note.page}<a href="#/{note.page}" onclick={() => (note.on = false)}>{note.page.startsWith('write') ? 'Back to the letter' : 'Go to the letter'}</a>{/if}
+  {#if note.page && !here}<a href="#/{note.page}" onclick={() => (note.on = false)}>{note.page.startsWith('write') ? 'Back to the letter' : 'Go to the letter'}</a>{/if}
   {#if note.link}<a href={note.link} target="_blank" rel="noreferrer">See it on Stellar</a>{/if}
 </div>
 

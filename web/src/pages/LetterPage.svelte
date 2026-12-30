@@ -214,7 +214,7 @@
     if (cents <= 0 || cents > most()) return complain(new Error(cents <= 0 ? 'Type an amount above zero.' : tooMuch()));
     // Paid in another tab, and this one had not heard of it yet.
     if (keptLetter(id)?.coming || (lacking && !keptLetter(id)?.owed)) return void lookAgain();
-    await act('money', () => giveMoney(id, cents, (now) => { if (desk.doing) desk.doing.name = now; }), `${usd(cents)} is in the letter.`, cents);
+    await act('money', () => giveMoney(id, cents, (now) => { if (desk.doing) desk.doing.name = now; }, inside), `${usd(cents)} is in the letter.`, cents);
   }
   function leaveOut() {
     owe(id, 0);
@@ -222,6 +222,18 @@
     giving = false;
   }
   const inside = $derived(letter ? letter.amount : 0);
+  // Money came in from another tab while the field was open. Nobody should add the same sum again by mistake.
+  let seen = 0;
+  $effect(() => {
+    const now = inside;
+    untrack(() => {
+      if (now !== seen && giving && !due && !paying && !lacking) {
+        giving = false;
+        say(`${usd(now)} is inside now. You can still add more.`);
+      }
+      seen = now;
+    });
+  });
   /** The name stands on the sheet while it is written, so it is there when it is read. Unless the letter greets by itself. */
   const greeting = $derived(letter?.everyone || !outside?.to || /^\s*(dear|hi|hey|hello)\b/i.test(content?.text ?? '') ? '' : `Dear ${outside.to},`);
   /** The letter stays on the network, but this one is wiped now and then, and people want to have what was written to them. */
@@ -371,6 +383,8 @@
   .add { margin-left: 10px; }
   .facts form { display: flex; align-items: center; gap: 12px; }
   .facts .from { max-width: 44ch; margin-top: 8px; }
+  /* As wide while the wallet is asking as before, so that nothing moves under the hand. */
+  .facts > .giving { flex: 0 0 min(100%, 296px); }
   .from > .link { margin-block: -11px; padding-block: 11px; white-space: nowrap; }
   .facts form .link { min-height: 44px; }
   .facts :global(label input) { height: 44px; }
@@ -400,6 +414,9 @@
     .say .acts { gap: 6px; }
     .say .acts .btn { padding-inline: 9px; font-size: 15px; }
   }
+  @media (max-width: 1180px) {
+    .facts { column-gap: 22px; }
+  }
   @media (max-width: 860px) {
     .stage { margin-top: -64px; }
     .keep { grid-template-columns: minmax(0, 1fr); }
@@ -409,9 +426,9 @@
     .facts > div > :first-child { margin: 0; }
     .facts > div > :last-child { text-align: right; }
     /* What belongs to the money stands below it, from the same edge. */
-    .facts > .giving { display: block; padding-block: 16px 20px; }
+    .facts > .giving { display: block; flex-basis: auto; padding-block: 16px 20px; }
     .facts > .giving > :last-child { text-align: left; }
-    .facts form { flex-wrap: wrap; gap: 8px 16px; }
+    .facts form { flex-wrap: wrap; align-content: start; gap: 8px 16px; min-height: 76px; }
     .facts form span.small { flex-basis: 100%; }
     .facts :is(a, .link) { padding-block: 9px; }
   }

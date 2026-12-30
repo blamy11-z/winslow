@@ -403,11 +403,13 @@ export async function findHeld(): Promise<Arrived[]> {
   return arrived;
 }
 
-/** `step` hears when a connected wallet asks and when the money is on its way. */
-export const giveMoney = (id: number, cents: number, step: (now: 'confirmMoney' | 'money') => void = () => {}): Promise<Sent> =>
+/** `step` hears when a connected wallet asks and when the money is on its way. `known` is what the person saw inside: if that is no longer true, nothing is sent. */
+export const giveMoney = (id: number, cents: number, step: (now: 'confirmMoney' | 'money') => void = () => {}, known?: number): Promise<Sent> =>
   alone(async () => {
     const me = await payer(cents);
     const { amount } = await readLetter(id);
+    // Whoever saw less inside than there is may be about to pay for the same thing twice.
+    if (known !== undefined && amount !== known) throw trouble('Changed');
     return put(ownWallet() ? heard(me, () => step('confirmMoney')) : me, id, cents, amount, () => step('money'));
   });
 
