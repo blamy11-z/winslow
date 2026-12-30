@@ -203,8 +203,7 @@
       complain(error);
     }
     // After a refusal too: it may have been because of what happened somewhere else in the meantime.
-    const now = await readLetter(id).catch(() => undefined);
-    void refreshMe();
+    const [now] = await Promise.all([readLetter(id).catch(() => undefined), refreshMe()]);
     desk.news = { id, letter: now, paid: went && cents > 0 };
     desk.doing = undefined;
     return went;
@@ -401,7 +400,8 @@
 
   @media (max-height: 700px) and (min-aspect-ratio: 1) {
     /* So that the button stays inside the envelope, also under a longer sentence. */
-    .say p:not(.wait) { max-width: 84ch; }
+    .say p { max-width: 84ch; }
+    .say .wait { min-height: 1.55em; }
     .say .big { font-size: calc(var(--h) * 0.084); }
     .say .big + p { margin-top: 4px; }
     .say .acts { margin-top: 9px; }

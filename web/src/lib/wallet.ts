@@ -70,7 +70,7 @@ export interface Kept {
   read?: boolean;
   /** Money that was meant to be inside and did not go in, in cents. */
   owed?: number;
-  /** What was inside when that was found out. More than this by now means that somebody has paid since, here or on another device. */
+  /** What was inside when that was found out. If that much more is inside by now, it was paid after all, here or on another device. */
   without?: number;
   /** Money that has left and was not seen inside yet. */
   coming?: Coming;
@@ -111,7 +111,7 @@ export const expect = (id: number, coming: Coming): void => note(id, { owed: und
 /** Compares a letter with the money that was on its way into it, or that is still missing. */
 export function settle({ id, amount, taken }: { id: number; amount: number; taken: boolean }): void {
   const { coming, owed, without = 0 } = keptLetter(id) ?? {};
-  if (owed && (taken || amount > without)) owe(id, 0);
+  if (owed && (taken || amount >= without + owed)) owe(id, 0);
   if (!coming) return;
   if (taken || amount >= coming.had + coming.cents) owe(id, 0);
   else if (Date.now() > coming.until) owe(id, coming.cents, coming.had);

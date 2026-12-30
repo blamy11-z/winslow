@@ -46,6 +46,7 @@ export const TROUBLES = {
   OtherAccount: 'Varial signed with another account, so it was not sent. Disconnect it under Yours, then connect the one you want.',
   Declined: 'Your wallet did not confirm it.',
   Stopped: 'You stopped before your wallet answered.',
+  Gone: 'Your wallet was disconnected in the meantime.',
   NoSignature: 'Your wallet did not sign it. Unlock it and try again.',
   SlowHand: 'That took too long, so it was not sent. Please try again.',
   FaucetDown: 'The test network is not giving out XLM for its fees right now. Please try again in a minute.',

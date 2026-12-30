@@ -34,9 +34,12 @@ test('a letter whose money was taken out waits for nothing', () => {
   see(money()).toEqual({ owed: undefined, coming: undefined });
 });
 
-test('money that is missing is not asked for again once somebody has put some in', () => {
+test('money that is missing is not asked for again once all of it is inside', () => {
   owe(7, 5000);
   settle({ id: 7, amount: 0, taken: false });
+  see(money().owed).toBe(5000);
+  // Somebody else's dollar is not our fifty.
+  settle({ id: 7, amount: 100, taken: false });
   see(money().owed).toBe(5000);
   settle({ id: 7, amount: 5000, taken: false });
   see(money().owed).toBe(undefined);

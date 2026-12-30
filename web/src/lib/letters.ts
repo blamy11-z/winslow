@@ -259,13 +259,20 @@ async function payer(spend: number): Promise<Signer> {
   return me;
 }
 
-/** The same signer, and `asking` hears each time it is about to ask. A second try asks again. A wallet that was disconnected in the meantime is not asked. */
+/** The same signer, and `asking` hears each time it is about to ask. A second try asks again. Once its wallet is disconnected it is not asked any more, and what it still signs is not sent. */
 const heard = (me: Signer, asking: () => void): Signer => ({
   ...me,
-  sign(call) {
-    if (ownWallet() !== me.address) throw trouble('Stopped');
+  async sign(call) {
+    const connected = () => {
+      if (ownWallet() !== me.address) throw trouble('Gone');
+    };
+    connected();
     asking();
-    return me.sign(call);
+    try {
+      return await me.sign(call);
+    } finally {
+      connected();
+    }
   },
 });
 

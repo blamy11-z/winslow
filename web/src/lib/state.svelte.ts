@@ -222,6 +222,7 @@ export const stopAsking = async (): Promise<void> => (await import('./varial.ts'
 
 export function leaveOwn(): void {
   forgetOwn();
+  void stopAsking();
   void refreshMe();
   say(`Your wallet is disconnected.${me.address ? ' The test wallet of this browser takes over.' : ''}`);
   void import('./varial.ts').then(({ disconnect }) => disconnect());
