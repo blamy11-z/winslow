@@ -301,7 +301,7 @@
         {#snippet pocket()}
           <div class="steps" role="status">
             <p class="now">{STEPS[at]?.[1]}…</p>
-            <p>{!online.current ? 'No connection right now. We keep trying.' : step === 'confirm' && slow ? 'Varial opens a window of its own. It may be behind this one.' : step === 'confirm' ? `Varial opens a window of its own.${letter.asks === 'twice' ? ' It asks twice: first for the letter, then for the money.' : ''}` : step === 'confirmMoney' ? 'The letter is sealed. This is the second and last question.' : slow ? 'The network is slow today. Keep this page open.' : `It opens ${letter.opens}.`}</p>
+            <p>{!online.current ? 'No connection right now. We keep trying.' : step === 'confirm' && slow ? 'Varial opens a window of its own. It may be behind this one.' : step === 'confirm' ? `Varial opens a window of its own.${letter.asks === 'twice' ? ' It asks twice: first for the letter, then for the money.' : ''}` : step === 'confirmMoney' ? (slow ? 'The letter is sealed, the money is not in it yet. Varial’s second window may be behind this one.' : 'The letter is sealed. This is the second and last question.') : slow ? 'The network is slow today. Keep this page open.' : `It opens ${letter.opens}.`}</p>
           </div>
           {#if asking}<button type="button" class="link stop" onclick={stopAsking}>{step === 'confirm' ? 'Cancel' : 'Leave the money out'}</button>{/if}
         {/snippet}

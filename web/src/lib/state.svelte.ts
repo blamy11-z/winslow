@@ -5,7 +5,7 @@ import { go, route } from './router.svelte.ts';
 import { short, usd } from './format.ts';
 import { LetterError, trouble } from './errors.ts';
 import { forgetOwn, heldLetters, keepOwn, owe, ownWallet } from './wallet.ts';
-import { countLetters, explorer, findHeld, isBusy, myAddress, myBalance, openLetter, outsideOf, publicLetters, type Letter } from './letters.ts';
+import { countLetters, explorer, findHeld, isBusy, myAddress, myBalance, openLetter, outsideOf, payFees, publicLetters, type Letter } from './letters.ts';
 
 /** Ticks once a second, for everything that counts down. */
 export const time = $state({ now: Date.now() });
@@ -152,7 +152,10 @@ async function connectOwn(): Promise<void> {
   Object.assign(own, { busy: true, missing: false });
   try {
     const { connect } = await import('./varial.ts');
-    keepOwn(await connect());
+    const address = await connect();
+    keepOwn(address);
+    // Long before the first letter, so that the wallet has seen them by the time it is asked to sign.
+    void payFees(address);
     await refreshMe();
     say(`Your wallet is connected.${me.balance === 0 ? ' It has no play money yet, you can add some.' : ''}`);
   } catch (error) {

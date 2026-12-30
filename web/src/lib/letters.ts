@@ -4,7 +4,7 @@ import { Address, Keypair, TransactionBuilder, nativeToScVal, scValToNative, xdr
 import { roundAt, signatureOf, timeOf } from './clock.ts';
 import { LetterError, rule, trouble } from './errors.ts';
 import { toCents, toUnits } from './money.ts';
-import { NETWORK, VALID_FOR, ask, byKey, entries, fund, instanceOf, online, send, stored, storedUnder, type Call, type Sent, type Signer } from './network.ts';
+import { NETWORK, VALID_FOR, ask, byKey, entries, fund, instanceOf, online, pause, send, stored, storedUnder, type Call, type Sent, type Signer } from './network.ts';
 import { claimSeed, linkBytes, linkText, newLink, open, readOutside, seal, MAX_SEALED, type Content, type Outside } from './sealing.ts';
 import { expect, heldLetters, holdLetter, keepLetter, keptLetter, letGo, nowPaying, openWallet, owe, ownWallet, settle, wallet } from './wallet.ts';
 
@@ -244,21 +244,26 @@ async function setUp(spend: number): Promise<Signer> {
 
 const mint = (to: string) => dollars('mint_test', who(to), i128(toUnits(WELCOME_DOLLARS * 100)));
 
+const WALLET_CATCHES_UP = 6_000;
+/** Gives a wallet that is new to the test network the lumens for its fees, like ours gets. If that fails now, it is tried again before a letter is sealed. */
+export const payFees = (address: string): Promise<unknown> => fund(address).catch(() => false);
+
 /** Whoever seals and pays: the wallet that is connected, or the one of this browser. */
 async function payer(spend: number): Promise<Signer> {
   const own = ownWallet();
   if (!own) return setUp(spend);
   const { byVarial } = await import('./varial.ts');
   const me = await byVarial(own);
-  // An account that is new to the test network gets the lumens for its fees, like ours does.
-  await fund(own);
+  // It usually has them since it was connected. If they came only now, the wallet's own server gets a moment to hear of them, or it may warn that the fee cannot be paid.
+  if (await fund(own)) await pause(WALLET_CATCHES_UP);
   return me;
 }
 
-/** The same signer, and `asking` hears each time it is about to ask. A second try asks again. */
+/** The same signer, and `asking` hears each time it is about to ask. A second try asks again. A wallet that was disconnected in the meantime is not asked. */
 const heard = (me: Signer, asking: () => void): Signer => ({
   ...me,
   sign(call) {
+    if (ownWallet() !== me.address) throw trouble('Stopped');
     asking();
     return me.sign(call);
   },
@@ -269,6 +274,7 @@ export const topUp = (): Promise<Sent> =>
   alone(async () => {
     const own = ownWallet();
     if (!own) throw trouble('NoWallet');
+    void payFees(own);
     return send(await errand(), mint(own));
   });
 
@@ -299,7 +305,7 @@ const LAST_LEDGER = 10_000;
 
 /** Puts money into a sealed letter in which there were `had` cents. `leaving` hears when it is on its way. */
 async function put(me: Signer, id: number, cents: number, had: number, leaving: (dropped: number) => void): Promise<Sent> {
-  const owed = keptLetter(id)?.owed ?? 0;
+  const { owed = 0, without = 0 } = keptLetter(id) ?? {};
   try {
     const sent = await send(me, letters('give', u32(id), who(me.address), i128(toUnits(cents))), (dropped) => {
       expect(id, { cents, had, until: dropped + LAST_LEDGER });
@@ -309,7 +315,7 @@ async function put(me: Signer, id: number, cents: number, had: number, leaving: 
     return sent;
   } catch (error) {
     // After a lost answer it may be inside all the same. The page of the letter keeps looking.
-    if (!(error instanceof LetterError && error.code === 'Lost')) owe(id, owed);
+    if (!(error instanceof LetterError && error.code === 'Lost')) owe(id, owed, without);
     throw error;
   }
 }
@@ -401,11 +407,12 @@ export async function findHeld(): Promise<Arrived[]> {
 /** `step` hears when a connected wallet asks and when the money is on its way. `known` is what the person saw inside: if that is no longer true, nothing is sent. */
 export const giveMoney = (id: number, cents: number, step: (now: 'confirmMoney' | 'money') => void = () => {}, known?: number): Promise<Sent> =>
   alone(async () => {
+    const asks = ownWallet() !== null;
     const me = await payer(cents);
     const { amount } = await readLetter(id);
     // Whoever saw less inside than there is may be about to pay for the same thing twice.
     if (known !== undefined && amount !== known) throw trouble('Changed');
-    return put(ownWallet() ? heard(me, () => step('confirmMoney')) : me, id, cents, amount, () => step('money'));
+    return put(asks ? heard(me, () => step('confirmMoney')) : me, id, cents, amount, () => step('money'));
   });
 
 /** Moves the money of an opened letter into the connected wallet, or into the one of this browser. */

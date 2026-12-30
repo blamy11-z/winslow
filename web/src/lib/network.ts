@@ -202,15 +202,22 @@ async function deliver(signed: Transaction): Promise<Sent | null> {
   throw trouble('Lost');
 }
 
-/** Has the test network open an account and fill it with play money for fees. */
-export async function fund(address: string): Promise<void> {
-  if ((await accountNumber(address)) !== null) return;
+const beingFunded = new Map<string, Promise<boolean>>();
+/** Has the test network open an account and fill it with play money for fees, once however many ask. Says whether it had to. */
+export function fund(address: string): Promise<boolean> {
+  const running = beingFunded.get(address) ?? openAccount(address).finally(() => beingFunded.delete(address));
+  beingFunded.set(address, running);
+  return running;
+}
+
+async function openAccount(address: string): Promise<boolean> {
+  if ((await accountNumber(address)) !== null) return false;
   for (let attempt = 0; attempt < 3; attempt++) {
-    // Refused also means "already done", so only the account itself tells.
-    await fetch(`${NETWORK.friendbot}?addr=${address}`).catch(() => null);
-    for (let look = 0; look < 8; look++) {
-      if ((await accountNumber(address)) !== null) return;
+    // It may answer late or never, and refused also means "already done", so only the account itself tells.
+    void fetch(`${NETWORK.friendbot}?addr=${address}`, { signal: AbortSignal.timeout(30_000) }).catch(() => null);
+    for (let look = 0; look < 10; look++) {
       await pause(1000);
+      if ((await accountNumber(address)) !== null) return true;
     }
   }
   throw trouble('FaucetDown');

@@ -13,7 +13,7 @@ const sdk = async () => {
 
 /** Seconds somebody has to read what the wallet shows and to confirm it, the network's few seconds included. */
 const TIME_TO_CONFIRM = 180;
-/** What the extension answers when its owner says no. */
+/** What the extension answers when its owner says no, and also when its window was closed for any other reason. */
 const DECLINED = -4;
 
 /** An extension that was switched off or reloaded never answers, so nothing here waits forever. */

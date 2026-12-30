@@ -290,7 +290,7 @@
               <p>{problem}</p>
             {:else if due}
               <p class="big">It’s time.</p>
-              <p>The clock has signed {when(letter.opensAt)}.{inside > 0 && !letter.taken ? ` There is ${usd(inside)} inside.` : ''}{#if problem}{' '}<span class="no">{problem}</span>{/if}</p>
+              <p>The clock has signed {when(letter.opensAt)}.{inside > 0 && !letter.taken ? ` There is ${usd(inside)} inside.` : ''}{#if lacking && !paying}{' '}<span class="no">{inside ? 'Another' : 'Its'} {usd(lacking)} never went in.</span>{/if}{#if problem}{' '}<span class="no">{problem}</span>{/if}</p>
               <div class="acts"><button type="button" class="btn" onclick={open} disabled={opening}>{opening ? 'Opening…' : 'Open the letter'}</button></div>
             {:else}
               <p class="big num">{wait.big}</p>
@@ -400,6 +400,11 @@
   .lost .acts { justify-content: flex-start; margin-top: 30px; }
 
   @media (max-height: 700px) and (min-aspect-ratio: 1) {
+    /* So that the button stays inside the envelope, also under a longer sentence. */
+    .say p:not(.wait) { max-width: 84ch; }
+    .say .big { font-size: calc(var(--h) * 0.084); }
+    .say .big + p { margin-top: 4px; }
+    .say .acts { margin-top: 9px; }
     .out .say .big { font-size: calc(var(--h) * 0.078); }
     .out .say .big + p { margin-top: 4px; }
     .out .say .acts { margin-top: 9px; }

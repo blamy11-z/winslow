@@ -70,6 +70,8 @@ export interface Kept {
   read?: boolean;
   /** Money that was meant to be inside and did not go in, in cents. */
   owed?: number;
+  /** What was inside when that was found out. More than this by now means that somebody has paid since, here or on another device. */
+  without?: number;
   /** Money that has left and was not seen inside yet. */
   coming?: Coming;
 }
@@ -102,16 +104,17 @@ export const keptLetter = (id: number): Kept | undefined => keptLetters().find((
 
 export const markRead = (id: number): void => note(id, { read: true });
 /** Remembers money that did not get into a letter, so that its page offers it again. With 0 nothing is owed or on its way. */
-export const owe = (id: number, cents: number): void => note(id, { owed: cents || undefined, coming: undefined });
+export const owe = (id: number, cents: number, had = 0): void => note(id, { owed: cents || undefined, without: (cents && had) || undefined, coming: undefined });
 /** Remembers money that has just left. Every tab sees it, and a reload does not forget it, so nobody pays twice. */
-export const expect = (id: number, coming: Coming): void => note(id, { owed: undefined, coming });
+export const expect = (id: number, coming: Coming): void => note(id, { owed: undefined, without: undefined, coming });
 
-/** Compares a letter with the money that was on its way into it. */
+/** Compares a letter with the money that was on its way into it, or that is still missing. */
 export function settle({ id, amount, taken }: { id: number; amount: number; taken: boolean }): void {
-  const coming = keptLetter(id)?.coming;
+  const { coming, owed, without = 0 } = keptLetter(id) ?? {};
+  if (owed && (taken || amount > without)) owe(id, 0);
   if (!coming) return;
   if (taken || amount >= coming.had + coming.cents) owe(id, 0);
-  else if (Date.now() > coming.until) owe(id, coming.cents);
+  else if (Date.now() > coming.until) owe(id, coming.cents, coming.had);
 }
 
 /** A letter that is being sent. Its link exists nowhere else, so it is saved before the letter leaves. */

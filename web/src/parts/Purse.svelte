@@ -26,7 +26,7 @@
   </div>
   <div class="how">
     {#if me.own}
-      <p>Varial signs the letters you seal and the money you put in, and it asks you every time. What you take out of a letter goes into it.</p>
+      <p>Varial signs the letters you seal and the money you put in, and it asks you every time. What you take out of a letter goes into it. Fees are paid in test XLM, which a new wallet gets for free.</p>
       <div class="acts">
         <button type="button" class="btn" disabled={Boolean(working)} onclick={() => run('fill', topUp, filled())}>{working === 'fill' ? 'Adding it…' : 'Add $500'}</button>
         <button type="button" class="btn quiet" disabled={Boolean(working)} onclick={() => run('show', async () => (await import('../lib/varial.ts')).showDollars(), 'Varial lists your play money as TESTUSD now.')}>{working === 'show' ? 'Waiting for Varial…' : 'Show it in Varial'}</button>

@@ -34,11 +34,29 @@ test('a letter whose money was taken out waits for nothing', () => {
   see(money()).toEqual({ owed: undefined, coming: undefined });
 });
 
+test('money that is missing is not asked for again once somebody has put some in', () => {
+  owe(7, 5000);
+  settle({ id: 7, amount: 0, taken: false });
+  see(money().owed).toBe(5000);
+  settle({ id: 7, amount: 5000, taken: false });
+  see(money().owed).toBe(undefined);
+});
+
+test('missing money that was to go on top of other money is still missing while nothing is added', () => {
+  expect(7, { cents: 5000, had: 2500, until: Date.now() - 1 });
+  settle({ id: 7, amount: 2500, taken: false });
+  settle({ id: 7, amount: 2500, taken: false });
+  see(money().owed).toBe(5000);
+  settle({ id: 7, amount: 7500, taken: false });
+  see(money().owed).toBe(undefined);
+});
+
 test('one letter does not touch another', () => {
   keepLetter({ id: 8, link: 'other', to: 'Sam', from: 'Dad', mine: true });
   owe(8, 1000);
   expect(7, { cents: 5000, had: 0, until: soon() });
-  settle({ id: 8, amount: 9000, taken: false });
   see(keptLetter(8)?.owed).toBe(1000);
+  settle({ id: 8, amount: 9000, taken: false });
+  see(keptLetter(8)?.owed).toBe(undefined);
   see(money().coming?.cents).toBe(5000);
 });
