@@ -68,6 +68,8 @@ export interface Kept {
   mine: boolean;
   /** Opened in this browser. */
   read?: boolean;
+  /** Money that was meant to be inside and did not go in, in cents. */
+  owed?: number;
 }
 
 export function keptLetters(): Kept[] {
@@ -87,6 +89,10 @@ export function keepLetter(letter: Kept): void {
 }
 
 export const markRead = (id: number): void => save(LETTERS, JSON.stringify(keptLetters().map((kept) => (kept.id === id ? { ...kept, read: true } : kept))));
+
+/** Remembers money that did not get into a letter, so that its page offers it again. With 0 it is forgotten. */
+export const owe = (id: number, cents: number): void => save(LETTERS, JSON.stringify(keptLetters().map((kept) => (kept.id === id ? { ...kept, owed: cents || undefined } : kept))));
+export const owedTo = (id: number): number => keptLetters().find((kept) => kept.id === id)?.owed ?? 0;
 
 /** A letter that is being sent. Its link exists nowhere else, so it is saved before the letter leaves. */
 export interface Held {

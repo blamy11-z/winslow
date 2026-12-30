@@ -7,12 +7,13 @@
   import { added, chosen, dropDraft, saveDraft, savedDraft } from '../lib/draft.ts';
   import { trouble } from '../lib/errors.ts';
   import { sealLetter, topUp } from '../lib/letters.ts';
+  import { owe } from '../lib/wallet.ts';
   import { LONGEST_VOICE, checkPhoto, mediaUrl, preparePhoto, recordVoice } from '../lib/media.ts';
   import { Motion, OPEN } from '../lib/motion.svelte.ts';
   import { MOMENTS, REASONS, forField, momentOf, type Choice } from '../lib/presets.ts';
   import { go, route } from '../lib/router.svelte.ts';
   import { MAX_SEALED, type Picture } from '../lib/sealing.ts';
-  import { LOOK_FOR, act, board, complain, filled, held, loadBoard, me, most, owed, refreshMe, say, stopAsking, time, tooMuch } from '../lib/state.svelte.ts';
+  import { LOOK_FOR, act, board, complain, filled, held, hush, loadBoard, me, most, refreshMe, say, stopAsking, time, tooMuch } from '../lib/state.svelte.ts';
   import Cover from '../parts/Cover.svelte';
   import Dollars from '../parts/Dollars.svelte';
   import Payer from '../parts/Payer.svelte';
@@ -151,6 +152,7 @@
     asked = true;
     if (step || looking) return;
     if (missing) return hint?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    hush();
     const motion = new Motion(OPEN);
     desk.sealing = { address, to: to.trim(), from: from.trim(), text: text.slice(0, 420), opens: choice === 'minute' ? `in ${soon.words}` : `on ${longDay(opensAt)}`, asks: me.own ? (cents ? 'twice' : 'once') : '', motion, step: 'wallet' };
     const wait = soon.ms;
@@ -179,8 +181,9 @@
       const here = route.page === 'write';
       const away = here ? {} : { page };
       if (made.unpaid?.code === 'Lost') say(`The letter is sealed. The connection broke before we heard whether its ${usd(cents)} went in. Reload its page to see.`, { bad: true, ...away });
+      else if (made.unpaid?.code === 'Stopped') say(`The letter is sealed without its ${usd(cents)}. You can still add it ${here ? 'below' : 'on its page'}.`, away);
       else if (made.unpaid) {
-        Object.assign(owed, { id: made.id, cents });
+        owe(made.id, cents);
         say(`The letter is sealed, but its ${usd(cents)} did not go in. ${made.unpaid.message}`, { bad: true, ...away });
       } else if (here) say('Sealed. Nobody can open it now, and that includes you.', { hash: made.hash });
       else say('Your letter is sealed, and its link is ready.', { page });

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
+  import { desk, type Doing } from '../lib/desk.svelte.ts';
   import { SHUT } from '../lib/cover.ts';
   import { calendarFile, download } from '../lib/calendar.ts';
   import { signatureOf } from '../lib/clock.ts';
@@ -13,8 +14,8 @@
   import { printCard } from '../lib/print.ts';
   import { linkTo } from '../lib/router.svelte.ts';
   import type { Content, Outside } from '../lib/sealing.ts';
-  import { board, complain, filled, me, most, owed, refreshMe, say, stopAsking, time, tooMuch } from '../lib/state.svelte.ts';
-  import { keepLetter, keptLetters, markRead } from '../lib/wallet.ts';
+  import { board, complain, filled, hush, me, most, refreshMe, say, stopAsking, time, tooMuch } from '../lib/state.svelte.ts';
+  import { keepLetter, keptLetters, markRead, owe, owedTo } from '../lib/wallet.ts';
   import { copy } from '../parts/copy.ts';
   import Cover from '../parts/Cover.svelte';
   import Dollars from '../parts/Dollars.svelte';
@@ -43,7 +44,8 @@
   let tall = $state(0);
   const pose = $derived({ ...motion.pose, drop: motion.pose.drop * room });
   let refused = $state('');
-  let working = $state('');
+  /** Also when this page was left and opened again in the meantime. */
+  const working = $derived(desk.doing?.id === id ? desk.doing.name : '');
   let saved = $state(false);
   let gone = false;
   onDestroy(() => {
@@ -117,9 +119,14 @@
   /** In a low window the button for the money is just below the edge. It comes up as far as the first line of the letter allows. */
   async function showMoney() {
     await tick();
-    const below = (taking?.getBoundingClientRect().bottom ?? 0) + 20 - innerHeight;
+    const bottom = () => Math.round(taking?.getBoundingClientRect().bottom ?? 0);
+    // The envelope makes room for what is written a moment later, so this waits until the button stays where it is.
+    for (let seen = -1; seen !== bottom(); await pause(100)) seen = bottom();
+    const below = bottom() + 20 - innerHeight;
     const first = paper?.firstElementChild?.getBoundingClientRect().top ?? 0;
-    if (below > 0 && below < first) scrollBy({ top: below, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    // Whoever is already scrolling is left alone.
+    if (gone || scrollY > 0 || below <= 0 || below >= first) return;
+    scrollBy({ top: below, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   }
 
   async function tooEarly() {
@@ -131,34 +138,65 @@
     }
   }
 
-  /** Money that should have been sealed inside and was not. */
-  const lacking = untrack(() => (owed.id === id ? owed.cents / 100 : 0));
-  let amount = $state<number | null>(lacking || 25);
-  let giving = $state(lacking > 0);
-  async function act(name: string, step: () => Promise<{ hash: string } | null>, done: string) {
-    working = name;
+  /** Money that should have been sealed inside and was not, in cents. */
+  let lacking = $state(untrack(() => owedTo(id)));
+  const onItsWay = untrack(() => (desk.doing?.id === id ? desk.doing.cents : 0));
+  let amount = $state<number | null>(untrack(() => onItsWay || lacking) / 100 || 25);
+  let giving = $state(untrack(() => onItsWay + lacking > 0));
+  // The page that began it may be gone by the time it ends.
+  $effect(() => {
+    const { news } = desk;
+    if (news?.id !== id) return;
+    letter = news.letter ?? untrack(() => letter);
+    lacking = owedTo(id);
+    if (news.paid) giving = false;
+  });
+  /** The same letter may have been given its money in another tab. */
+  function lookAgain() {
+    if (working || !letter) return;
+    const owing = owedTo(id);
+    if (lacking && !owing) giving = false;
+    lacking = owing;
+    readLetter(id).then((now) => (letter = now), () => {});
+  }
+  async function act(name: Doing['name'], step: () => Promise<{ hash: string } | null>, done: string, cents = 0) {
+    if (desk.doing) return complain(trouble('Busy'));
+    hush();
+    desk.doing = { id, link, name, cents };
+    let went = false;
     try {
       const sent = await step();
+      went = true;
       say(done, { hash: sent?.hash ?? '' });
-      letter = await readLetter(id);
-      void refreshMe();
-      return true;
     } catch (error) {
       complain(error);
-      // It may have been refused because of what happened somewhere else in the meantime.
-      letter = await readLetter(id).catch(() => letter);
-      return false;
-    } finally {
-      working = '';
     }
+    // After a refusal too: it may have been because of what happened somewhere else in the meantime.
+    const now = await readLetter(id).catch(() => undefined);
+    void refreshMe();
+    desk.news = { id, letter: now, paid: went && cents > 0 };
+    desk.doing = undefined;
+    return went;
   }
   const cents = $derived(Math.round((amount ?? 0) * 100));
   async function give() {
     if (cents <= 0 || cents > most()) return complain(new Error(cents <= 0 ? 'Type an amount above zero.' : tooMuch()));
-    if (await act('money', () => giveMoney(id, cents, (now) => (working = now)), `${usd(cents)} is in the letter.`)) {
-      giving = false;
-      owed.id = -1;
-    }
+    const owing = owedTo(id);
+    const put = () =>
+      giveMoney(id, cents, (now) => {
+        if (desk.doing) desk.doing.name = now;
+        // Whoever reloads the page from here on is not asked for it a second time.
+        if (now === 'money') owe(id, 0);
+      }).catch((error: unknown) => {
+        if (!(error instanceof LetterError && error.code === 'Lost')) owe(id, owing);
+        throw error;
+      });
+    await act('money', put, `${usd(cents)} is in the letter.`, cents);
+  }
+  function leaveOut() {
+    owe(id, 0);
+    lacking = 0;
+    giving = false;
   }
   const inside = $derived(letter ? letter.amount : 0);
   /** The name stands on the sheet while it is written, so it is there when it is read. Unless the letter greets by itself. */
@@ -179,6 +217,8 @@
   <p class="after">{#if saved}The contract keeps the signature that opened this letter, so it can be read even if the clock is switched off.{:else}You can leave the signature that opened this letter in the contract. Then it can be read even if the clock is switched off one day.{/if}</p>
   {#if !saved}<button type="button" class="btn quiet slim" disabled={Boolean(working)} onclick={async () => { if (await act('keep', () => keepSignature(letter!.round), 'The contract checked the signature and keeps it.')) saved = true; }}>{working === 'keep' ? 'Leaving it…' : 'Leave it there'}</button>{/if}
 {/snippet}
+
+<svelte:window onfocus={lookAgain} />
 
 <main>
   {#if problem && !letter}
@@ -219,7 +259,7 @@
               <div class="acts"><button type="button" class="btn" onclick={open} disabled={opening}>{opening ? 'Opening…' : 'Open the letter'}</button></div>
             {:else}
               <p class="big num">{wait.big}</p>
-              <p class={['wait', { no: refused }]} role="status">{#if refused}{refused}{:else if lacking && !inside}<span class="no">Its {usd(lacking * 100)} is not inside yet.</span>{' '}You can put it in below.{:else if handOver}Until {when(letter.opensAt)}. The link is the only way in, and we do not have a copy.{:else}{#if wait.rest}and <span class="num">{wait.rest}</span>,{' '}{/if}until{' '}{when(letter.opensAt)}{/if}</p>
+              <p class={['wait', { no: refused }]} role="status">{#if refused}{refused}{:else if lacking && !inside}<span class="no">Its {usd(lacking)} is not inside yet.</span>{' '}You can put it in below.{:else if handOver}Until {when(letter.opensAt)}. The link is the only way in, and we do not have a copy.{:else}{#if wait.rest}and <span class="num">{wait.rest}</span>,{' '}{/if}until{' '}{when(letter.opensAt)}{/if}</p>
               <div class="acts">
                 {#if handOver}<button type="button" class="btn" onclick={() => copy(url, 'The link is copied.')}>Copy the link</button>{/if}
                 <button type="button" class="btn quiet" onclick={pull}>Try to open it now</button>
@@ -252,7 +292,7 @@
           <div class={{ giving: giving && !due }}>
             <span>Money inside</span>
             {#if giving && !due}
-              <form onsubmit={(e) => { e.preventDefault(); void give(); }}><Dollars bind:value={amount} label="How much to put in, in dollars" over={cents > most()} /><button class="btn slim" disabled={Boolean(working)}>{working === 'confirmMoney' ? 'Confirm in Varial…' : working === 'money' ? 'Putting it in…' : 'Put it in'}</button>{#if working === 'confirmMoney'}<button type="button" class="link small" onclick={stopAsking}>Cancel</button>{:else}<span class={['small', cents > most() ? 'no' : 'muted']} role="status">{cents > most() ? tooMuch() : `Up to ${usd(most())}.`}</span>{/if}</form>
+              <form onsubmit={(e) => { e.preventDefault(); void give(); }}><Dollars bind:value={amount} label="How much to put in, in dollars" over={cents > most()} /><button class="btn slim" disabled={Boolean(working)}>{working === 'confirmMoney' ? 'Confirm in Varial…' : working === 'money' ? 'Putting it in…' : 'Put it in'}</button>{#if working === 'confirmMoney'}<button type="button" class="link small" onclick={stopAsking}>Cancel</button>{:else}{#if lacking && !working}<button type="button" class="link small" onclick={leaveOut}>Leave it out</button>{/if}<span class={['small', cents > most() ? 'no' : 'muted']} role="status">{cents > most() ? tooMuch() : `Up to ${usd(most())}.`}</span>{/if}</form>
               <p class="small muted from"><Payer ours="From the test wallet in this browser." mine={(address) => `From your wallet ${address}.`} />{#if me.own && cents > most() && most() < 50_000}{' '}<button type="button" class="link" disabled={Boolean(working)} onclick={() => act('fill', topUp, filled())}>{working === 'fill' ? 'Adding it…' : 'Add $500 to it'}</button>{/if}</p>
             {:else}<span><b class="num">{usd(inside)}</b>{#if !due} <button type="button" class="link add" onclick={() => { giving = true; amount = Math.min(amount ?? 25, (most() || 2500) / 100); }}>{inside ? 'Add more' : 'Add some'}</button>{/if}</span>{/if}
           </div>
@@ -332,6 +372,10 @@
     .say .wait { min-height: 0; }
     .say .acts { flex-wrap: nowrap; gap: 8px; }
     .say .acts .btn { padding-inline: 15px; font-size: 16px; white-space: nowrap; }
+  }
+  @media (max-width: 345px) {
+    .say .acts { gap: 6px; }
+    .say .acts .btn { padding-inline: 9px; font-size: 15px; }
   }
   @media (max-width: 860px) {
     .stage { margin-top: -64px; }

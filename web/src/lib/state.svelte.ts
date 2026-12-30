@@ -1,8 +1,9 @@
+import { desk } from './desk.svelte.ts';
 import { dropDraft } from './draft.ts';
 import { go, route } from './router.svelte.ts';
 import { short, usd } from './format.ts';
 import { LetterError } from './errors.ts';
-import { forgetOwn, heldLetters, keepOwn, ownWallet } from './wallet.ts';
+import { forgetOwn, heldLetters, keepOwn, owe, ownWallet } from './wallet.ts';
 import { countLetters, explorer, findHeld, myAddress, myBalance, openLetter, outsideOf, publicLetters, type Letter } from './letters.ts';
 
 /** Ticks once a second, for everything that counts down. */
@@ -47,7 +48,14 @@ export function say(text: string, { bad = false, hash = '', page = '' } = {}): v
   clearTimeout(hide);
   hide = setTimeout(() => (note.on = false), page ? 15_000 : bad ? 9000 : 6000);
 }
-export const complain = (error: unknown): void => say(error instanceof Error ? error.message : 'Something went wrong. Please try again.', { bad: true });
+export function complain(error: unknown): void {
+  // What it has to wait for may be on another page, with a wallet that is still asking.
+  const busy = error instanceof LetterError && error.code === 'Busy' ? desk.doing : undefined;
+  const page = busy && !(route.page === 'l' && Number(route.arg) === busy.id) ? `l/${busy.id}/${busy.link}` : '';
+  say(error instanceof Error ? error.message : 'Something went wrong. Please try again.', { bad: true, page });
+}
+/** Old news goes when something new begins. */
+export const hush = (): void => void (note.on = false);
 
 /** A snapshot that came with the site paints the page at once, the network then corrects it. */
 export async function loadBoard(): Promise<void> {
@@ -75,9 +83,6 @@ export const held = $state({ since: lastHeld() });
 /** The network drops a call after 90 seconds. A letter that is not there by then was never sent. */
 export const LOOK_FOR = 100_000;
 
-/** Money that did not get into a letter although it was meant to. The page of that letter offers to put it in. */
-export const owed = $state({ id: -1, cents: 0 });
-
 /** Picks up a letter that was being sealed when the page was closed, so that its link is not lost. */
 export async function pickUp(): Promise<void> {
   let missed = false;
@@ -96,7 +101,7 @@ export async function pickUp(): Promise<void> {
     const there = route.page === 'write';
     const page = there ? '' : `l/${found.id}/${found.link}`;
     if (found.missing) {
-      Object.assign(owed, { id: found.id, cents: found.missing });
+      owe(found.id, found.missing);
       say(`The letter you were sealing arrived, but its ${usd(found.missing)} did not go in. ${there ? (found.opensAt > Date.now() ? 'You can put it in below.' : '') : 'You can put it in on its page.'}`.trim(), { bad: true, page });
     } else say('The letter you were sealing arrived. It is under Yours.', { page });
     if (there) go(`l/${found.id}/${found.link}`);

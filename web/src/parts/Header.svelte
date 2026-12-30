@@ -41,6 +41,7 @@
   }
   @media (max-width: 345px) {
     nav { gap: 10px; font-size: 15px; }
-    .write { padding-inline: 10px; }
+    nav a { padding-block: 11px; }
+    .write { padding: 11px 10px; }
   }
 </style>
