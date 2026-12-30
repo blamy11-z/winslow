@@ -6,7 +6,7 @@ import { LetterError, rule, trouble } from './errors.ts';
 import { toCents, toUnits } from './money.ts';
 import { NETWORK, VALID_FOR, ask, byKey, entries, fund, instanceOf, online, send, stored, storedUnder, type Call, type Sent, type Signer } from './network.ts';
 import { claimSeed, linkBytes, linkText, newLink, open, readOutside, seal, MAX_SEALED, type Content, type Outside } from './sealing.ts';
-import { heldLetters, holdLetter, keepLetter, letGo, nowPaying, openWallet, ownWallet, wallet } from './wallet.ts';
+import { expect, heldLetters, holdLetter, keepLetter, keptLetter, letGo, nowPaying, openWallet, owe, ownWallet, settle, wallet } from './wallet.ts';
 
 export interface Letter {
   id: number;
@@ -206,16 +206,27 @@ export async function signatureFor(round: number): Promise<string> {
 
 const running = new Set<string>();
 
-/** One step at a time, so that a second tap cannot seal a second letter. */
+const LOCK = 'winslow';
+/** Old browsers have no locks. There only this tab knows what it is doing. */
+const locks = globalThis.navigator?.locks;
+
+/** One step at a time in all tabs, so that a second tap cannot seal a second letter or pay for one twice. */
 async function alone<T>(step: () => Promise<T>): Promise<T> {
   if (running.size) throw trouble('Busy');
   running.add('step');
   try {
-    return await step();
+    if (!locks) return await step();
+    return await locks.request(LOCK, { ifAvailable: true }, (free) => {
+      if (!free) throw trouble('Elsewhere');
+      return step();
+    });
   } finally {
     running.clear();
   }
 }
+
+/** Whether this tab or another one is in the middle of a step. */
+export const isBusy = async (): Promise<boolean> => running.size > 0 || Boolean((await locks?.query())?.held?.some(({ name }) => name === LOCK));
 
 let ready: string | null = null;
 
@@ -288,6 +299,26 @@ const SPARE_NUMBERS = 12;
 /** `confirm` and `confirmMoney` last until the owner of a connected wallet has said yes in it. */
 export type Step = 'wallet' | 'locks' | 'confirm' | 'ledger' | 'confirmMoney' | 'money';
 
+/** Longer than a call can live: the last ledger that may still take it has to close, too. */
+const LAST_LEDGER = 10_000;
+
+/** Puts money into a sealed letter in which there were `had` cents. `leaving` hears when it is on its way. */
+async function put(me: Signer, id: number, cents: number, had: number, leaving: (dropped: number) => void): Promise<Sent> {
+  const owed = keptLetter(id)?.owed ?? 0;
+  try {
+    const sent = await send(me, letters('give', u32(id), who(me.address), i128(toUnits(cents))), (dropped) => {
+      expect(id, { cents, had, until: dropped + LAST_LEDGER });
+      leaving(dropped);
+    });
+    owe(id, 0);
+    return sent;
+  } catch (error) {
+    // After a lost answer it may be inside all the same. The page of the letter keeps looking.
+    if (!(error instanceof LetterError && error.code === 'Lost')) owe(id, owed);
+    throw error;
+  }
+}
+
 /** Seals a letter and puts the money in. `step` hears what is going on. */
 export function sealLetter(draft: Draft, step: (now: Step) => void = () => {}): Promise<Sealed> {
   return alone(async () => {
@@ -324,7 +355,7 @@ export function sealLetter(draft: Draft, step: (now: Step) => void = () => {}): 
     keepLetter({ id: made.id, link: made.link, ...draft.outside, mine: true });
     if (draft.gift > 0) {
       if (!asks) step('money');
-      await send(asks ? heard(me, () => step('confirmMoney')) : me, letters('give', u32(made.id), who(me.address), i128(toUnits(draft.gift))), (dropped) => {
+      await put(asks ? heard(me, () => step('confirmMoney')) : me, made.id, draft.gift, 0, (dropped) => {
         step('money');
         nowPaying(print, dropped - VALID_FOR * 1000);
       }).catch((error: unknown) => {
@@ -364,6 +395,7 @@ export async function findHeld(): Promise<Arrived[]> {
       keepLetter({ id: letter.id, link: held.link, to: held.to, from: held.from, mine: true });
       const missing = letter.amount || letter.taken ? 0 : (held.gift ?? 0);
       if (missing && held.paying && Date.now() - held.at < STILL_PAYING) continue;
+      if (!missing) settle(letter);
       arrived.push({ id: letter.id, link: held.link, opensAt: letter.opensAt, missing });
     }
     if (letter || late) letGo(held.hash);
@@ -375,7 +407,8 @@ export async function findHeld(): Promise<Arrived[]> {
 export const giveMoney = (id: number, cents: number, step: (now: 'confirmMoney' | 'money') => void = () => {}): Promise<Sent> =>
   alone(async () => {
     const me = await payer(cents);
-    return send(ownWallet() ? heard(me, () => step('confirmMoney')) : me, letters('give', u32(id), who(me.address), i128(toUnits(cents))), () => step('money'));
+    const { amount } = await readLetter(id);
+    return put(ownWallet() ? heard(me, () => step('confirmMoney')) : me, id, cents, amount, () => step('money'));
   });
 
 /** Moves the money of an opened letter into the connected wallet, or into the one of this browser. */

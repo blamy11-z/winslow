@@ -35,6 +35,7 @@ export const TROUBLES = {
   Expired: 'This took too long, so it was dropped. Nothing was changed. Please try again.',
   Lost: 'The connection broke before we got an answer. Reload the page to see if it went through before you try again.',
   Busy: 'One moment, your last step is still going through.',
+  Elsewhere: 'Another tab of this site is still busy with your last step. Finish it there first.',
   WrongClock: 'The clock on this device is wrong. Set the right time and try again.',
   NoFees: 'This wallet cannot cover the network fee.',
   NoStorage: 'This browser does not let the site save anything. Try a normal window instead of a private one.',

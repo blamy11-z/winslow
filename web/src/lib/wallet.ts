@@ -70,6 +70,15 @@ export interface Kept {
   read?: boolean;
   /** Money that was meant to be inside and did not go in, in cents. */
   owed?: number;
+  /** Money that has left and was not seen inside yet. */
+  coming?: Coming;
+}
+
+export interface Coming {
+  cents: number;
+  /** What was inside before, and the moment after which it can no longer arrive. */
+  had: number;
+  until: number;
 }
 
 export function keptLetters(): Kept[] {
@@ -88,11 +97,22 @@ export function keepLetter(letter: Kept): void {
   save(LETTERS, JSON.stringify([letter, ...list]));
 }
 
-export const markRead = (id: number): void => save(LETTERS, JSON.stringify(keptLetters().map((kept) => (kept.id === id ? { ...kept, read: true } : kept))));
+const note = (id: number, what: Partial<Kept>): void => save(LETTERS, JSON.stringify(keptLetters().map((kept) => (kept.id === id ? { ...kept, ...what } : kept))));
+export const keptLetter = (id: number): Kept | undefined => keptLetters().find((kept) => kept.id === id);
 
-/** Remembers money that did not get into a letter, so that its page offers it again. With 0 it is forgotten. */
-export const owe = (id: number, cents: number): void => save(LETTERS, JSON.stringify(keptLetters().map((kept) => (kept.id === id ? { ...kept, owed: cents || undefined } : kept))));
-export const owedTo = (id: number): number => keptLetters().find((kept) => kept.id === id)?.owed ?? 0;
+export const markRead = (id: number): void => note(id, { read: true });
+/** Remembers money that did not get into a letter, so that its page offers it again. With 0 nothing is owed or on its way. */
+export const owe = (id: number, cents: number): void => note(id, { owed: cents || undefined, coming: undefined });
+/** Remembers money that has just left. Every tab sees it, and a reload does not forget it, so nobody pays twice. */
+export const expect = (id: number, coming: Coming): void => note(id, { owed: undefined, coming });
+
+/** Compares a letter with the money that was on its way into it. */
+export function settle({ id, amount, taken }: { id: number; amount: number; taken: boolean }): void {
+  const coming = keptLetter(id)?.coming;
+  if (!coming) return;
+  if (taken || amount >= coming.had + coming.cents) owe(id, 0);
+  else if (Date.now() > coming.until) owe(id, coming.cents);
+}
 
 /** A letter that is being sent. Its link exists nowhere else, so it is saved before the letter leaves. */
 export interface Held {

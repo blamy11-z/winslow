@@ -176,11 +176,13 @@
       await motion.seal();
       void loadBoard();
       void refreshMe();
+      // Its page may be open already, from Yours.
+      desk.news = { id: made.id, letter: undefined, paid: false };
       // Whoever went to another page meanwhile is not pulled away from it, but is told where the letter is.
       const page = `l/${made.id}/${made.link}`;
       const here = route.page === 'write';
       const away = here ? {} : { page };
-      if (made.unpaid?.code === 'Lost') say(`The letter is sealed. The connection broke before we heard whether its ${usd(cents)} went in. Reload its page to see.`, { bad: true, ...away });
+      if (made.unpaid?.code === 'Lost') say(`The letter is sealed. The connection broke before we heard whether its ${usd(cents)} went in. Its page keeps looking.`, { bad: true, ...away });
       else if (made.unpaid?.code === 'Stopped') say(`The letter is sealed without its ${usd(cents)}. You can still add it ${here ? 'below' : 'on its page'}.`, away);
       else if (made.unpaid) {
         owe(made.id, cents);

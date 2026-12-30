@@ -4,7 +4,7 @@ import { go, route } from './router.svelte.ts';
 import { short, usd } from './format.ts';
 import { LetterError } from './errors.ts';
 import { forgetOwn, heldLetters, keepOwn, owe, ownWallet } from './wallet.ts';
-import { countLetters, explorer, findHeld, myAddress, myBalance, openLetter, outsideOf, publicLetters, type Letter } from './letters.ts';
+import { countLetters, explorer, findHeld, isBusy, myAddress, myBalance, openLetter, outsideOf, publicLetters, type Letter } from './letters.ts';
 
 /** Ticks once a second, for everything that counts down. */
 export const time = $state({ now: Date.now() });
@@ -87,6 +87,11 @@ export const LOOK_FOR = 100_000;
 export async function pickUp(): Promise<void> {
   let missed = false;
   while (heldLetters().length) {
+    // It is not lost while a tab is still at it. The wallet may be asking about its money right now.
+    if (await isBusy()) {
+      await new Promise((done) => setTimeout(done, 2000));
+      continue;
+    }
     const [found] = await findHeld().catch(() => []);
     held.since = lastHeld();
     if (!found) {
@@ -102,6 +107,7 @@ export async function pickUp(): Promise<void> {
     const page = there ? '' : `l/${found.id}/${found.link}`;
     if (found.missing) {
       owe(found.id, found.missing);
+      desk.news = { id: found.id, letter: undefined, paid: false };
       say(`The letter you were sealing arrived, but its ${usd(found.missing)} did not go in. ${there ? (found.opensAt > Date.now() ? 'You can put it in below.' : '') : 'You can put it in on its page.'}`.trim(), { bad: true, page });
     } else say('The letter you were sealing arrived. It is under Yours.', { page });
     if (there) go(`l/${found.id}/${found.link}`);

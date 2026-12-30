@@ -15,7 +15,7 @@
   import { linkTo } from '../lib/router.svelte.ts';
   import type { Content, Outside } from '../lib/sealing.ts';
   import { board, complain, filled, hush, me, most, refreshMe, say, stopAsking, time, tooMuch } from '../lib/state.svelte.ts';
-  import { keepLetter, keptLetters, markRead, owe, owedTo } from '../lib/wallet.ts';
+  import { keepLetter, keptLetter, keptLetters, markRead, owe, settle } from '../lib/wallet.ts';
   import { copy } from '../parts/copy.ts';
   import Cover from '../parts/Cover.svelte';
   import Dollars from '../parts/Dollars.svelte';
@@ -72,6 +72,8 @@
     wrong = false;
     try {
       letter = await readLetter(id);
+      settle(letter);
+      recall();
       if (!link) return;
       outside = await patiently(() => outsideOf(letter!, link));
       if (!letter.everyone) keepLetter({ id, link, ...outside, mine: false });
@@ -138,27 +140,48 @@
     }
   }
 
-  /** Money that should have been sealed inside and was not, in cents. */
-  let lacking = $state(untrack(() => owedTo(id)));
-  const onItsWay = untrack(() => (desk.doing?.id === id ? desk.doing.cents : 0));
-  let amount = $state<number | null>(untrack(() => onItsWay || lacking) / 100 || 25);
-  let giving = $state(untrack(() => onItsWay + lacking > 0));
+  /** Money that should have been sealed inside and was not, in cents, and money that has left and was not seen inside yet. */
+  let lacking = $state(untrack(() => keptLetter(id)?.owed ?? 0));
+  let coming = $state.raw(untrack(() => keptLetter(id)?.coming));
+  const asked = untrack(() => (desk.doing?.id === id ? desk.doing.cents : 0));
+  let amount = $state<number | null>(untrack(() => asked || lacking) / 100 || 25);
+  let giving = $state(untrack(() => asked + lacking > 0));
+  /** What this browser knows about the money. Another tab may have paid in the meantime. */
+  function recall() {
+    const { owed = 0, coming: now } = keptLetter(id) ?? {};
+    if (lacking && !owed) giving = false;
+    if (owed && !lacking) {
+      giving = true;
+      amount = owed / 100;
+    }
+    lacking = owed;
+    coming = now;
+  }
   // The page that began it may be gone by the time it ends.
   $effect(() => {
     const { news } = desk;
     if (news?.id !== id) return;
-    letter = news.letter ?? untrack(() => letter);
-    lacking = owedTo(id);
-    if (news.paid) giving = false;
+    untrack(() => {
+      letter = news.letter ?? letter;
+      recall();
+      if (news.paid) giving = false;
+      if (!news.letter) void lookAgain();
+    });
   });
-  /** The same letter may have been given its money in another tab. */
-  function lookAgain() {
+  async function lookAgain() {
     if (working || !letter) return;
-    const owing = owedTo(id);
-    if (lacking && !owing) giving = false;
-    lacking = owing;
-    readLetter(id).then((now) => (letter = now), () => {});
+    recall();
+    const now = await readLetter(id).catch(() => undefined);
+    if (gone || working || !now) return;
+    letter = now;
+    settle(now);
+    recall();
   }
+  $effect(() => {
+    if (!coming || working) return;
+    const timer = setInterval(lookAgain, 3000);
+    return () => clearInterval(timer);
+  });
   async function act(name: Doing['name'], step: () => Promise<{ hash: string } | null>, done: string, cents = 0) {
     if (desk.doing) return complain(trouble('Busy'));
     hush();
@@ -181,17 +204,9 @@
   const cents = $derived(Math.round((amount ?? 0) * 100));
   async function give() {
     if (cents <= 0 || cents > most()) return complain(new Error(cents <= 0 ? 'Type an amount above zero.' : tooMuch()));
-    const owing = owedTo(id);
-    const put = () =>
-      giveMoney(id, cents, (now) => {
-        if (desk.doing) desk.doing.name = now;
-        // Whoever reloads the page from here on is not asked for it a second time.
-        if (now === 'money') owe(id, 0);
-      }).catch((error: unknown) => {
-        if (!(error instanceof LetterError && error.code === 'Lost')) owe(id, owing);
-        throw error;
-      });
-    await act('money', put, `${usd(cents)} is in the letter.`, cents);
+    // Paid in another tab, and this one had not heard of it yet.
+    if (keptLetter(id)?.coming || (lacking && !keptLetter(id)?.owed)) return void lookAgain();
+    await act('money', () => giveMoney(id, cents, (now) => { if (desk.doing) desk.doing.name = now; }), `${usd(cents)} is in the letter.`, cents);
   }
   function leaveOut() {
     owe(id, 0);
@@ -218,7 +233,7 @@
   {#if !saved}<button type="button" class="btn quiet slim" disabled={Boolean(working)} onclick={async () => { if (await act('keep', () => keepSignature(letter!.round), 'The contract checked the signature and keeps it.')) saved = true; }}>{working === 'keep' ? 'Leaving it…' : 'Leave it there'}</button>{/if}
 {/snippet}
 
-<svelte:window onfocus={lookAgain} />
+<svelte:window onfocus={lookAgain} onstorage={(event) => event.key === 'winslow.letters' && void lookAgain()} />
 
 <main>
   {#if problem && !letter}
@@ -259,7 +274,7 @@
               <div class="acts"><button type="button" class="btn" onclick={open} disabled={opening}>{opening ? 'Opening…' : 'Open the letter'}</button></div>
             {:else}
               <p class="big num">{wait.big}</p>
-              <p class={['wait', { no: refused }]} role="status">{#if refused}{refused}{:else if lacking && !inside}<span class="no">Its {usd(lacking)} is not inside yet.</span>{' '}You can put it in below.{:else if handOver}Until {when(letter.opensAt)}. The link is the only way in, and we do not have a copy.{:else}{#if wait.rest}and <span class="num">{wait.rest}</span>,{' '}{/if}until{' '}{when(letter.opensAt)}{/if}</p>
+              <p class={['wait', { no: refused }]} role="status">{#if refused}{refused}{:else if lacking && !inside}<span class="no">Its {usd(lacking)} is not inside yet.</span>{' '}You can put it in below.{:else if coming && !working}Its {usd(coming.cents)} is on the way. That usually takes a few seconds.{:else if handOver}Until {when(letter.opensAt)}. The link is the only way in, and we do not have a copy.{:else}{#if wait.rest}and <span class="num">{wait.rest}</span>,{' '}{/if}until{' '}{when(letter.opensAt)}{/if}</p>
               <div class="acts">
                 {#if handOver}<button type="button" class="btn" onclick={() => copy(url, 'The link is copied.')}>Copy the link</button>{/if}
                 <button type="button" class="btn quiet" onclick={pull}>Try to open it now</button>
@@ -289,12 +304,12 @@
         <div><span>Sealed</span><span>{when(letter.sealedAt)}</span></div>
         <div><span>Kept by</span><a href="{NETWORK.explorer}/ledger/{letter.ledger}" target="_blank" rel="noreferrer">Stellar, ledger {letter.ledger.toLocaleString('en-US')}</a></div>
         {#if !letter.everyone}
-          <div class={{ giving: giving && !due }}>
+          <div class={{ giving: giving && !due && (working || !coming) }}>
             <span>Money inside</span>
-            {#if giving && !due}
+            {#if giving && !due && (working || !coming)}
               <form onsubmit={(e) => { e.preventDefault(); void give(); }}><Dollars bind:value={amount} label="How much to put in, in dollars" over={cents > most()} /><button class="btn slim" disabled={Boolean(working)}>{working === 'confirmMoney' ? 'Confirm in Varial…' : working === 'money' ? 'Putting it in…' : 'Put it in'}</button>{#if working === 'confirmMoney'}<button type="button" class="link small" onclick={stopAsking}>Cancel</button>{:else}{#if lacking && !working}<button type="button" class="link small" onclick={leaveOut}>Leave it out</button>{/if}<span class={['small', cents > most() ? 'no' : 'muted']} role="status">{cents > most() ? tooMuch() : `Up to ${usd(most())}.`}</span>{/if}</form>
               <p class="small muted from"><Payer ours="From the test wallet in this browser." mine={(address) => `From your wallet ${address}.`} />{#if me.own && cents > most() && most() < 50_000}{' '}<button type="button" class="link" disabled={Boolean(working)} onclick={() => act('fill', topUp, filled())}>{working === 'fill' ? 'Adding it…' : 'Add $500 to it'}</button>{/if}</p>
-            {:else}<span><b class="num">{usd(inside)}</b>{#if !due} <button type="button" class="link add" onclick={() => { giving = true; amount = Math.min(amount ?? 25, (most() || 2500) / 100); }}>{inside ? 'Add more' : 'Add some'}</button>{/if}</span>{/if}
+            {:else}<span><b class="num">{usd(inside)}</b>{#if coming && !working}{' '}<span class="muted">and {usd(coming.cents)} is on the way</span>{:else if !due} <button type="button" class="link add" onclick={() => { giving = true; amount = Math.min(amount ?? 25, (most() || 2500) / 100); }}>{inside ? 'Add more' : 'Add some'}</button>{/if}</span>{/if}
           </div>
         {/if}
         {#if !due}<div><span>On the day</span><button type="button" class="link" onclick={() => download('letter.ics', calendarFile(id, `Open the letter: ${title}`, url, letter!.opensAt), 'text/calendar')}>Put it in a calendar</button></div>{/if}
