@@ -77,6 +77,8 @@ A call must name the entries it touches, and a letter's number depends on who co
 
 The link is saved after the wallet has signed and before the call leaves, so a "no" leaves nothing behind, and a page that closes in between can still find the letter.
 
+Money is remembered the same way: how much has left, what was inside before, and the moment after which the network drops the call. Until the letter shows it or that moment has passed, no tab offers to pay again, and only one tab at a time can sign or send anything.
+
 ## The clock
 
 drand quicknet, chain `52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971`: a round every 3 seconds since August 23, 2023, scheme `bls-unchained-g1-rfc9380`. A moment becomes the first round signed at or after it, so a letter opens at most three seconds late and never early.
