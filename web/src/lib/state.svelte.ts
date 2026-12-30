@@ -1,8 +1,9 @@
+import { tick } from 'svelte';
 import { desk } from './desk.svelte.ts';
-import { dropDraft } from './draft.ts';
+import { dropDraft, packAdded } from './draft.ts';
 import { go, route } from './router.svelte.ts';
 import { short, usd } from './format.ts';
-import { LetterError } from './errors.ts';
+import { LetterError, trouble } from './errors.ts';
 import { forgetOwn, heldLetters, keepOwn, owe, ownWallet } from './wallet.ts';
 import { countLetters, explorer, findHeld, isBusy, myAddress, myBalance, openLetter, outsideOf, publicLetters, type Letter } from './letters.ts';
 
@@ -119,9 +120,9 @@ export async function pickUp(): Promise<void> {
 
 /** The most that fits into a letter at once, in cents. */
 const LIMIT = 50_000;
-/** What this wallet can put in right now. An empty test wallet is filled again before anything is sent, a connected one is not. */
-export const most = (): number => Math.min(LIMIT, me.own ? (me.balance ?? LIMIT) : me.balance || LIMIT);
-export const tooMuch = (): string => (most() < LIMIT ? `Your ${me.own ? '' : 'test '}wallet has ${usd(most())}${me.own ? '' : ' left'}.` : `The most you can put in is ${usd(LIMIT)}.`);
+/** What can be put in right now. The test wallet of this browser is filled up before anything is sent, a connected one is not. */
+export const most = (): number => Math.min(LIMIT, (me.own ? me.balance : null) ?? LIMIT);
+export const tooMuch = (): string => (most() < LIMIT ? `Your wallet has ${usd(most())}.` : `The most you can put in is ${usd(LIMIT)}.`);
 
 let asked = 0;
 let shown = 0;
@@ -146,7 +147,7 @@ addEventListener('focus', () => void refreshMe());
 /** A wallet that is being connected, and whether the browser turned out to have none. */
 export const own = $state({ busy: false, missing: false });
 
-export async function connectOwn(): Promise<void> {
+async function connectOwn(): Promise<void> {
   if (own.busy) return;
   Object.assign(own, { busy: true, missing: false });
   try {
@@ -159,6 +160,51 @@ export async function connectOwn(): Promise<void> {
     else complain(error);
   }
   own.busy = false;
+}
+
+const AGAIN = 'winslow.connect';
+
+/** Connects a wallet. If none was found before, the page is loaded again first: an extension gets into a page only while it loads, and one may have been added since. */
+export async function joinOwn(hint: () => HTMLElement | undefined): Promise<void> {
+  if (own.missing) return reloadForOwn();
+  await connectOwn();
+  if (!own.missing) return;
+  // What to do next stands under the button, which may be the last thing a low window shows.
+  await tick();
+  hint()?.scrollIntoView({ block: 'nearest' });
+}
+
+/** Nothing may get lost on the way: no step that is going on, in any tab, and nothing of the letter that is being written. */
+async function reloadForOwn(): Promise<void> {
+  const busy = await isBusy();
+  if (busy) return complain(trouble(busy));
+  if (!(await packAdded())) return complain(trouble('Unsaved'));
+  try {
+    sessionStorage.setItem(AGAIN, String(scrollY));
+  } catch {
+    // Then the button has to be pressed once more after the reload.
+  }
+  location.reload();
+}
+
+/** After that reload: back to the same place, and the wallet is asked at once. */
+export async function resumeOwn(): Promise<void> {
+  let from: string | null = null;
+  try {
+    from = sessionStorage.getItem(AGAIN);
+    sessionStorage.removeItem(AGAIN);
+  } catch {
+    // Nothing was kept then.
+  }
+  if (from === null) return;
+  const back = () => scrollTo({ top: Number(from), behavior: 'instant' });
+  await tick();
+  back();
+  const there = scrollY;
+  await connectOwn();
+  await tick();
+  // The page is as long as it was only when it says again what it said before.
+  if (Math.abs(scrollY - there) < 2) back();
 }
 
 /** Said once play money is in the connected wallet. It names the wallet, because another one may be connected by then. */

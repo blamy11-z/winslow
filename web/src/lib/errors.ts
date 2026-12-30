@@ -37,6 +37,7 @@ export const TROUBLES = {
   Busy: 'One moment, your last step is still going through.',
   Changed: 'The money inside has changed in the meantime, so nothing was sent. Look at it and decide again.',
   Elsewhere: 'Another tab of this site is still busy with your last step. Finish it there first.',
+  Unsaved: 'To find Varial this page has to be loaded again, and what you added would be lost. Stop the recording, or seal the letter first.',
   WrongClock: 'The clock on this device is wrong. Set the right time and try again.',
   NoFees: 'This wallet cannot cover the network fee.',
   NoStorage: 'This browser does not let the site save anything. Try a normal window instead of a private one.',

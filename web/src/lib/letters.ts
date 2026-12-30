@@ -226,24 +226,26 @@ async function alone<T>(step: () => Promise<T>): Promise<T> {
 }
 
 /** Whether this tab or another one is in the middle of a step. */
-export const isBusy = async (): Promise<boolean> => running.size > 0 || Boolean((await locks?.query())?.held?.some(({ name }) => name === LOCK));
+export const isBusy = async (): Promise<false | 'Busy' | 'Elsewhere'> => (running.size ? 'Busy' : (await locks?.query())?.held?.some(({ name }) => name === LOCK) ? 'Elsewhere' : false);
 
-let ready: string | null = null;
-
-/** Makes or reopens the wallet of this browser, with test money in it. Before money is spent, an empty one is filled again. */
-async function setUp(spend = 0): Promise<Signer> {
+/** The wallet of this browser, made when it is first needed. It can send whatever needs nobody else's signature. */
+async function errand(): Promise<Signer> {
   const me = byKey(openWallet());
-  if (ready !== me.address) await fund(me.address);
-  else if (!spend) return me;
-  if ((await balanceOf(me.address)) === 0) await send(me, mint(me.address));
-  ready = me.address;
+  await fund(me.address);
+  return me;
+}
+
+/** The same wallet for whoever is about to spend. Play money goes in only when there is not enough, never when somebody takes money out of a letter. */
+async function setUp(spend: number): Promise<Signer> {
+  const me = await errand();
+  if ((await balanceOf(me.address)) < spend) await send(me, mint(me.address));
   return me;
 }
 
 const mint = (to: string) => dollars('mint_test', who(to), i128(toUnits(WELCOME_DOLLARS * 100)));
 
 /** Whoever seals and pays: the wallet that is connected, or the one of this browser. */
-async function payer(spend = 0): Promise<Signer> {
+async function payer(spend: number): Promise<Signer> {
   const own = ownWallet();
   if (!own) return setUp(spend);
   const { byVarial } = await import('./varial.ts');
@@ -261,13 +263,6 @@ const heard = (me: Signer, asking: () => void): Signer => ({
     return me.sign(call);
   },
 });
-
-/** The wallet of this browser, only to send what needs nobody's signature. A connected wallet is not asked for that. */
-async function errand(): Promise<Signer> {
-  const me = byKey(openWallet());
-  await fund(me.address);
-  return me;
-}
 
 /** Puts play money into the connected wallet. */
 export const topUp = (): Promise<Sent> =>
@@ -419,7 +414,7 @@ export const takeMoney = (id: number, link: string): Promise<Sent> =>
     const claim = Keypair.fromRawEd25519Seed(Buffer_(await claimSeed(linkBytes(link))));
     // Receiving needs no signature, so a connected wallet is not asked.
     const own = ownWallet();
-    const me = await (own ? errand() : setUp());
+    const me = await errand();
     const to = own ?? me.address;
     const number = new Uint8Array(4);
     new DataView(number.buffer).setUint32(0, id);
@@ -429,7 +424,7 @@ export const takeMoney = (id: number, link: string): Promise<Sent> =>
   });
 
 /** Sends money that nobody took for a year back to the writer. */
-export const giveBack = (id: number): Promise<Sent> => alone(async () => send(await setUp(), letters('give_back', u32(id))));
+export const giveBack = (id: number): Promise<Sent> => alone(async () => send(await errand(), letters('give_back', u32(id))));
 
 /** Leaves the clock's signature in the contract, so the letter can be read without the clock from now on. */
 export const keepSignature = (round: number): Promise<Sent | null> =>
@@ -437,7 +432,7 @@ export const keepSignature = (round: number): Promise<Sent | null> =>
     if (await keptSignature(round)) return null;
     const signature = await signatureOf(round);
     const { expand } = await import('./curve.ts');
-    return send(await setUp(), letters('strike', u64(round), bytes(expand(signature))));
+    return send(await errand(), letters('strike', u64(round), bytes(expand(signature))));
   });
 
 export const isKept = async (round: number): Promise<boolean> => Boolean(await keptSignature(round));

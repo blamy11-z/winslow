@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { route } from './lib/router.svelte.ts';
-  import { loadBoard, pickUp, refreshMe } from './lib/state.svelte.ts';
+  import { loadBoard, pickUp, refreshMe, resumeOwn } from './lib/state.svelte.ts';
   import Header from './parts/Header.svelte';
   import Footer from './parts/Footer.svelte';
   import Note from './parts/Note.svelte';
@@ -19,6 +19,7 @@
     void loadBoard();
     void refreshMe();
     void pickUp();
+    void resumeOwn();
   });
 </script>
 

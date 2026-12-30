@@ -4,7 +4,8 @@
   import { warm } from '../lib/cover.ts';
   import { longDay, usd, when } from '../lib/format.ts';
   import { desk } from '../lib/desk.svelte.ts';
-  import { added, chosen, dropDraft, saveDraft, savedDraft } from '../lib/draft.ts';
+  import { fit, read, write } from '../lib/days.ts';
+  import { added, chosen, dropDraft, keepChoices, saveDraft, savedDraft } from '../lib/draft.ts';
   import { trouble } from '../lib/errors.ts';
   import { sealLetter, topUp } from '../lib/letters.ts';
   import { owe } from '../lib/wallet.ts';
@@ -39,7 +40,13 @@
 
   let choice = $state<Choice>(same?.choice ?? (reason ? (reason.choice ?? 'own') : 'year'));
   let own = $state(same?.own ?? forField(reason ? momentOf(reason, opened) : MOMENTS[2]!.at(opened)));
-  const opensAt = $derived(choice === 'own' ? new Date(own).getTime() : MOMENTS.find((moment) => moment.choice === choice)!.at(opened));
+  const opensAt = $derived(choice === 'own' ? new Date(own).getTime() : MOMENTS.find((moment) => moment.choice === choice)!.at(time.now));
+  /** The calendar opens on the day that was chosen before. */
+  function pickDay() {
+    const now = Date.now();
+    if (choice !== 'own') own = write(fit(read(forField(choice === 'minute' ? now : opensAt)), now));
+    choice = 'own';
+  }
 
   let everyone = $state(same?.everyone ?? Boolean(reason?.title));
   let title = $state(same?.title ?? reason?.title ?? '');
@@ -58,12 +65,13 @@
   let ticking: ReturnType<typeof setInterval>;
   let gift = $state<number | null>(same ? same.gift : (reason?.gift ?? null));
   let money = $state(same?.money ?? Boolean(reason?.gift));
-  $effect(() => void Object.assign(added, { photo, voice }));
-  $effect(() => void chosen.set(began, { gift, money, choice, own, everyone, title }));
+  $effect(() => void Object.assign(added, { photo, voice, recording: Boolean(recorder) }));
+  $effect(() => keepChoices(began, { gift, money, choice, own, everyone, title }));
   onMount(warm);
   onDestroy(() => {
     clearInterval(ticking);
     void recorder?.stop();
+    added.recording = false;
   });
 
   async function choose(input: HTMLInputElement) {
@@ -258,12 +266,12 @@
         <p class="day">{choice === 'minute' ? `In ${soon.words}` : longDay(opensAt)}</p>
         <div class="chips">
           {#each MOMENTS as moment (moment.choice)}
-            <button type="button" aria-pressed={choice === moment.choice} onclick={() => { choice = moment.choice; own = forField(moment.at(opened)); }}>{moment.choice === 'minute' ? `In ${soon.words}` : moment.label}</button>
+            <button type="button" aria-pressed={choice === moment.choice} onclick={() => (choice = moment.choice)}>{moment.choice === 'minute' ? `In ${soon.words}` : moment.label}</button>
           {/each}
-          <button type="button" aria-pressed={choice === 'own'} onclick={() => (choice = 'own')}>Pick a day</button>
+          <button type="button" aria-pressed={choice === 'own'} onclick={pickDay}>Pick a day</button>
         </div>
         {#if choice === 'own'}<div class="own"><Day bind:value={own} now={time.now} /></div>{/if}
-        <p class="muted small">{choice === 'minute' ? (me.own ? 'Counted from the button, so that there is time to confirm it in your wallet.' : 'One minute after you seal it. Good for trying it out.') : opensAt <= time.now ? 'That moment has passed already. Pick a later one.' : `${when(opensAt)}, by the clock of this device.`}</p>
+        <p class="muted small" aria-live="polite">{choice === 'minute' ? (me.own ? 'Counted from the button, so that there is time to confirm it in your wallet.' : 'One minute after you seal it. Good for trying it out.') : opensAt <= time.now ? 'That moment has passed already. Pick a later one.' : `${when(opensAt)}, by the clock of this device.`}</p>
       </fieldset>
 
       <fieldset>

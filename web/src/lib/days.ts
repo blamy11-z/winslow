@@ -29,21 +29,20 @@ export const blanks = (year: number, month: number): number => new Date(year, mo
 /** The last moment a letter can wait for. The contract counts a hundred years of 365 days, and one day is kept back for the sealing. */
 export const lastDay = (now: number): Moment => read(forField(now + (100 * 365 - 1) * 86_400_000));
 
-/** Whether a whole day lies ahead or is today, and is not too far away. */
-export function isOpen(year: number, month: number, day: number, now: number): boolean {
-  const start = new Date(year, month - 1, day).getTime();
-  return start >= new Date(now).setHours(0, 0, 0, 0) && start <= msOf({ ...lastDay(now), hour: 0, minute: 0 });
-}
+// Sealing takes a while, so what is picked has to be a little ahead.
+const AHEAD = 120_000;
+
+/** Whether there is a moment left in this day, and it is not too far away. The last one that `fit` gives is five to midnight. */
+export const isOpen = (year: number, month: number, day: number, now: number): boolean =>
+  msOf({ year, month, day, hour: 23, minute: 55 }) > now + AHEAD && msOf({ year, month, day, hour: 0, minute: 0 }) <= msOf({ ...lastDay(now), hour: 0, minute: 0 });
 
 /** The nearest moment that can be picked. A time of today that is over becomes the next full hour, or the next five minutes late at night. */
 export function fit(at: Moment, now: number): Moment {
   const last = lastDay(now);
   if (msOf(at) > msOf(last)) return { ...at, year: last.year, month: last.month, day: last.day, ...(at.hour * 60 + at.minute > last.hour * 60 + last.minute ? { hour: last.hour, minute: last.minute } : {}) };
   if (msOf(at) > now) return at;
-  // Sealing takes a while, so what is picked has to be a little ahead.
-  const soon = now + 120_000;
   const next = (minutes: number) => {
-    const to = new Date(soon);
+    const to = new Date(now + AHEAD);
     to.setMinutes((Math.floor(to.getMinutes() / minutes) + 1) * minutes, 0, 0);
     return to;
   };
@@ -51,18 +50,21 @@ export function fit(at: Moment, now: number): Moment {
   return read(forField((hour.getDate() === new Date(now).getDate() ? hour : next(5)).getTime()));
 }
 
-/** So many months on or back. The 31st becomes the 28th in February, and is the 31st again in March: `wish` is the day that was picked. */
-export function step(at: Moment, months: number, wish: number, now: number): Moment {
+/** What was picked by hand: a day of the month and a time. */
+export type Wish = Pick<Moment, 'day' | 'hour' | 'minute'>;
+
+/** So many months on or back. The 31st becomes the 28th in February and is the 31st again in March, and a time that is over today comes back tomorrow. */
+export function step(at: Moment, months: number, wish: Wish, now: number): Moment {
   const count = at.year * 12 + at.month - 1 + months;
   const year = Math.floor(count / 12);
   const month = (count % 12) + 1;
-  return fit({ ...at, year, month, day: Math.min(wish, daysIn(year, month)) }, now);
+  return fit({ ...wish, year, month, day: Math.min(wish.day, daysIn(year, month)) }, now);
 }
 
 /** So many days on or back. */
-export function walk(at: Moment, days: number, now: number): Moment {
+export function walk(at: Moment, days: number, wish: Wish, now: number): Moment {
   const to = new Date(at.year, at.month - 1, at.day + days);
-  return fit({ ...at, year: to.getFullYear(), month: to.getMonth() + 1, day: to.getDate() }, now);
+  return fit({ ...wish, year: to.getFullYear(), month: to.getMonth() + 1, day: to.getDate() }, now);
 }
 
 /** An hour as it is written on a clock with two halves, and back. Whoever types 18 means six in the evening. */

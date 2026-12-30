@@ -1,23 +1,29 @@
 <script lang="ts">
   // The day a letter opens, picked on a calendar. The year has arrows of its own, and can be typed: most letters wait for years.
   // The chosen day carries the wax, like every letter that is closed.
-  import { tick } from 'svelte';
-  import { blanks, daysIn, fit, isOpen, lastDay, ofClock, onClock, read, step, walk, write, type Moment } from '../lib/days.ts';
+  import { tick, untrack } from 'svelte';
+  import { blanks, daysIn, fit, isOpen, msOf, ofClock, onClock, read, step, walk, type Moment, type Wish } from '../lib/days.ts';
+  import { forField } from '../lib/presets.ts';
 
   let { value = $bindable(), now }: { value: string; now: number } = $props();
 
   const at = $derived(read(value));
-  /** The day that was picked, which a shorter month in between does not change. */
-  let wish = $state(0);
-  const put = (next: Moment) => (value = write(next));
-  const pick = (next: Moment) => {
-    wish = next.day;
+  /** The day of the month and the time that were picked by hand. Going through months and years does not change them, whatever the months in between can hold. */
+  let wish: Wish = untrack(() => ({ day: at.day, hour: at.hour, minute: at.minute }));
+  /** In the night the clocks change, half past two may not exist. Then it is what the clock really shows. */
+  const put = (next: Moment) => (value = forField(msOf(next)));
+  const turn = (months: number) => put(step(at, months, wish, now));
+  function pickDay(next: Moment) {
+    wish = { ...wish, day: next.day };
     put(next);
-  };
-  const turn = (months: number) => put(step(at, months, Math.max(wish, at.day), now));
+  }
+  function pickTime(hour: number, minute: number) {
+    wish = { ...wish, hour, minute };
+    put({ ...at, hour, minute });
+  }
   /** Whether anything can be picked in the month that lies so many months on or back. */
-  const can = (months: number): boolean => {
-    const count = at.year * 12 + at.month - 1 + months;
+  const can = (months: number, from = at): boolean => {
+    const count = from.year * 12 + from.month - 1 + months;
     const [year, month] = [Math.floor(count / 12), (count % 12) + 1];
     return isOpen(year, month, daysIn(year, month), now) || isOpen(year, month, 1, now);
   };
@@ -26,53 +32,66 @@
   const today = $derived(new Date(now));
   const isToday = (day: number) => today.getFullYear() === at.year && today.getMonth() + 1 === at.month && today.getDate() === day;
   const spoken = (day: number) => new Date(at.year, at.month - 1, day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  /** Where the Tab key enters the days. The chosen one may be over by now, if the page was left open over midnight. */
+  const enter = $derived.by(() => {
+    if (isOpen(at.year, at.month, at.day, now)) return at.day;
+    for (let day = 1; day <= daysIn(at.year, at.month); day++) if (isOpen(at.year, at.month, day, now)) return day;
+    return 0;
+  });
 
   let sheet = $state<HTMLElement>();
-  const KEYS: Record<string, (shift: boolean) => Moment> = {
-    ArrowLeft: () => walk(at, -1, now),
-    ArrowRight: () => walk(at, 1, now),
-    ArrowUp: () => walk(at, -7, now),
-    ArrowDown: () => walk(at, 7, now),
-    PageUp: (shift) => step(at, shift ? -12 : -1, at.day, now),
-    PageDown: (shift) => step(at, shift ? 12 : 1, at.day, now),
-  };
+  const DAYS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+  const MONTHS: Record<string, number> = { PageUp: -1, PageDown: 1 };
   async function onkeydown(event: KeyboardEvent) {
-    const move = KEYS[event.key];
-    if (!move || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key in DAYS) pickDay(walk(at, DAYS[event.key]!, wish, now));
+    else if (event.key in MONTHS) turn(MONTHS[event.key]! * (event.shiftKey ? 12 : 1));
+    else return;
     event.preventDefault();
-    pick(move(event.shiftKey));
     await tick();
     sheet?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
   }
 
-  /** What is being typed stays as it was typed until the field is left. */
-  let typing = $state<{ field: 'year' | 'hour' | 'minute'; text: string; evening: boolean } | null>(null);
+  type Field = 'year' | 'hour' | 'minute';
+  /** What is being typed stays as it was typed until the field is left. `from` and `was` are what stood there before, for a number that does not exist. */
+  let typing = $state.raw<{ field: Field; text: string; from: Moment; was: Wish } | null>(null);
   const evening = $derived(at.hour >= 12);
   const two = (n: number) => String(n).padStart(2, '0');
-  const shown = (field: 'year' | 'hour' | 'minute') => (typing?.field === field ? typing.text : field === 'year' ? String(at.year) : field === 'hour' ? String(onClock(at.hour)) : two(at.minute));
+  const shown = (field: Field) => (typing?.field === field ? typing.text : field === 'year' ? String(at.year) : field === 'hour' ? String(onClock(at.hour)) : two(at.minute));
 
-  function type(field: 'year' | 'hour' | 'minute', raw: string) {
-    const text = raw.replace(/\D/g, '').slice(0, field === 'year' ? 4 : 2);
-    typing = { field, text, evening: typing?.field === field ? typing.evening : evening };
+  function type(field: Field, { currentTarget, inputType }: InputEvent & { currentTarget: HTMLInputElement }) {
+    const text = currentTarget.value.replace(/\D/g, '').slice(0, field === 'year' ? 4 : 2);
+    // A digit more or less is still the same number. Anything else is a new one, and starts from what stands there now.
+    const more = typing?.field === field && (inputType?.startsWith('delete') || text.startsWith(typing.text));
+    const { from, was } = more ? typing! : { from: at, was: wish };
+    typing = { field, text, from, was };
     const n = Number(text);
-    if (!text) return;
-    if (field === 'year' && n >= today.getFullYear() && n <= lastDay(now).year) put(step(at, (n - at.year) * 12, Math.max(wish, at.day), now));
-    if (field === 'hour' && n < 24) put({ ...at, hour: ofClock(n, typing.evening) });
-    if (field === 'minute' && n < 60) put({ ...at, minute: n });
+    const years = (n - from.year) * 12;
+    if (field === 'year' && text.length === 4 && can(years, from)) put(step(from, years, wish, now));
+    else if (field === 'hour' && text && n < 24) pickTime(ofClock(n, from.hour >= 12), at.minute);
+    else if (field === 'minute' && text && n < 60) pickTime(at.hour, n);
+    else {
+      wish = was;
+      put(from);
+    }
   }
-  function nudge(event: KeyboardEvent, field: 'year' | 'hour' | 'minute') {
+  async function nudge(event: KeyboardEvent & { currentTarget: HTMLInputElement }, field: Field) {
+    const input = event.currentTarget;
     if (event.key === 'Enter') {
       // Enter ends the typing. It does not seal the letter.
       event.preventDefault();
-      return (event.currentTarget as HTMLElement).blur();
+      return input.blur();
     }
     const by = event.key === 'ArrowUp' ? 1 : event.key === 'ArrowDown' ? -1 : 0;
     if (!by) return;
     event.preventDefault();
     typing = null;
     if (field === 'year') can(by * 12) && turn(by * 12);
-    else if (field === 'hour') put({ ...at, hour: (at.hour + by + 24) % 24 });
-    else put({ ...at, minute: (at.minute + by + 60) % 60 });
+    else if (field === 'hour') pickTime((at.hour + by + 24) % 24, at.minute);
+    else pickTime(at.hour, (at.minute + by + 60) % 60);
+    // The next digit replaces what stands there.
+    await tick();
+    input.select();
   }
 </script>
 
@@ -82,14 +101,14 @@
   </button>
 {/snippet}
 
-{#snippet field(name: 'year' | 'hour' | 'minute', label: string, width: number)}
+{#snippet field(name: Field, label: string, width: number)}
   <input type="text" inputmode="numeric" autocomplete="off" aria-label={label} style:width="{width}ch" value={shown(name)}
-    oninput={(e) => { type(name, e.currentTarget.value); e.currentTarget.value = shown(name); }} onfocus={(e) => e.currentTarget.select()} onblur={() => (typing = null)} onkeydown={(e) => nudge(e, name)} />
+    oninput={(e) => { type(name, e as InputEvent & { currentTarget: HTMLInputElement }); e.currentTarget.value = shown(name); }} onfocus={(e) => e.currentTarget.select()} onclick={(e) => e.currentTarget.select()} onblur={() => (typing = null)} onkeydown={(e) => nudge(e, name)} />
 {/snippet}
 
 <div class="cal" role="group" aria-label="Day and time">
   <div class="head">
-    <div class="turn">{@render arrow(-1, 'Month before')}<span class="month" aria-live="polite">{monthName}</span>{@render arrow(1, 'Next month')}</div>
+    <div class="turn">{@render arrow(-1, 'Month before')}<span class="month">{monthName}</span>{@render arrow(1, 'Next month')}</div>
     <div class="turn">{@render arrow(-12, 'Year before')}{@render field('year', 'Year', 4)}{@render arrow(12, 'Next year')}</div>
   </div>
 
@@ -98,8 +117,8 @@
     {#each ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as letter, i (i)}<span class="week" aria-hidden="true">{letter}</span>{/each}
     {#each { length: daysIn(at.year, at.month) } as _, i (i)}
       {const day = i + 1}
-      <button type="button" class={{ today: isToday(day) }} style:grid-column-start={i ? undefined : blanks(at.year, at.month) + 1} aria-pressed={day === at.day} aria-current={isToday(day) ? 'date' : undefined} aria-label={spoken(day)} tabindex={day === at.day ? 0 : -1}
-        disabled={!isOpen(at.year, at.month, day, now)} onclick={() => pick(fit({ ...at, day }, now))}><span>{day}</span></button>
+      <button type="button" class={{ today: isToday(day) }} style:grid-column-start={i ? undefined : blanks(at.year, at.month) + 1} aria-pressed={day === at.day} aria-current={isToday(day) ? 'date' : undefined} aria-label={spoken(day)} tabindex={day === enter ? 0 : -1}
+        disabled={!isOpen(at.year, at.month, day, now)} onclick={() => pickDay(fit({ ...wish, year: at.year, month: at.month, day }, now))}><span>{day}</span></button>
     {/each}
   </div>
 
@@ -107,8 +126,8 @@
     <span class="muted">At</span>
     <span class="clock">{@render field('hour', 'Hour', 2)}<i>:</i>{@render field('minute', 'Minutes', 2)}</span>
     <div class="half" role="group" aria-label="Half of the day">
-      <button type="button" aria-pressed={!evening} onclick={() => evening && put({ ...at, hour: at.hour - 12 })}>AM</button>
-      <button type="button" aria-pressed={evening} onclick={() => evening || put({ ...at, hour: at.hour + 12 })}>PM</button>
+      <button type="button" aria-pressed={!evening} onclick={() => evening && pickTime(at.hour - 12, at.minute)}>AM</button>
+      <button type="button" aria-pressed={evening} onclick={() => evening || pickTime(at.hour + 12, at.minute)}>PM</button>
     </div>
   </div>
 </div>
