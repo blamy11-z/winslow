@@ -104,11 +104,12 @@ export async function pickUp(): Promise<void> {
     }
     dropDraft();
     const there = route.page === 'write';
+    const onIt = route.page === 'l' && Number(route.arg) === found.id;
     const page = there ? '' : `l/${found.id}/${found.link}`;
     if (found.missing) {
       owe(found.id, found.missing);
       desk.news = { id: found.id, letter: undefined, paid: false };
-      say(`The letter you were sealing arrived, but its ${usd(found.missing)} did not go in. ${there ? (found.opensAt > Date.now() ? 'You can put it in below.' : '') : 'You can put it in on its page.'}`.trim(), { bad: true, page });
+      say(`The letter you were sealing arrived, but its ${usd(found.missing)} did not go in. ${there || onIt ? (found.opensAt > Date.now() ? 'You can put it in below.' : '') : 'You can put it in on its page.'}`.trim(), { bad: true, page });
     } else say('The letter you were sealing arrived. It is under Yours.', { page });
     if (there) go(`l/${found.id}/${found.link}`);
   }
