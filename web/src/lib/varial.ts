@@ -27,6 +27,10 @@ async function within<T>(seconds: number, answer: Promise<T>): Promise<T> {
   }
 }
 
+let stop = (): void => {};
+/** Stops waiting for a signature. If the wallet still gives one later, it is not sent. */
+export const stopSigning = (): void => stop();
+
 const failed = (error: { code: number }) => trouble(error.code === DECLINED ? 'Declined' : 'NoSignature');
 
 export const isThere = async (): Promise<boolean> => (await (await sdk()).isConnected()).isConnected;
@@ -87,7 +91,8 @@ export async function byVarial(address: string): Promise<Signer> {
     tries: 2,
     async sign(call) {
       const { signTransaction } = await sdk();
-      const { error, ...answer } = await within(TIME_TO_CONFIRM, signTransaction(call.toXDR(), { networkPassphrase: NETWORK.passphrase, address }));
+      const stopped = new Promise<never>((_, fail) => (stop = () => fail(trouble('Stopped'))));
+      const { error, ...answer } = await within(TIME_TO_CONFIRM, Promise.race([signTransaction(call.toXDR(), { networkPassphrase: NETWORK.passphrase, address }), stopped]));
       if (error) throw failed(error);
       return checked(call, answer, address);
     },

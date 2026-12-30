@@ -8,9 +8,12 @@
 
   let kept = $state.raw(keptLetters());
   let found = $state.raw<Letter[]>([]);
+  /** How often another tab has changed the list. */
+  let elsewhere = $state(0);
   /** Once more when a letter that was still being sealed is done. */
   $effect(() => {
     void held.since;
+    void elsewhere;
     if (!desk.sealing) void refreshMe();
     const now = keptLetters();
     kept = now;
@@ -23,6 +26,8 @@
   );
   const ready = $derived(list.filter((one) => !one.read && one.opensAt !== null && one.opensAt <= time.now).length);
 </script>
+
+<svelte:window onstorage={(event) => event.key === 'winslow.letters' && elsewhere++} />
 
 <main class="wrap page">
   <div class="top">

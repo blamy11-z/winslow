@@ -42,6 +42,7 @@ export const TROUBLES = {
   OtherNetwork: 'Your wallet is on another network. Switch Varial to Test Net and try again.',
   OtherAccount: 'Varial signed with another account, so it was not sent. Disconnect it under Yours, then connect the one you want.',
   Declined: 'You said no in your wallet.',
+  Stopped: 'You stopped before your wallet answered.',
   NoSignature: 'Your wallet did not sign it. Unlock it and try again.',
   SlowHand: 'That took too long, so it was not sent. Please try again.',
   FaucetDown: 'We could not set up a test wallet right now. Please try again in a minute.',

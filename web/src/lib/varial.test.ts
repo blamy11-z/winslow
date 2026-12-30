@@ -1,7 +1,7 @@
 import { Account, Contract, Keypair, TransactionBuilder } from '@stellar/stellar-sdk/base';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { NETWORK } from './network.ts';
-import { byVarial, connect } from './varial.ts';
+import { byVarial, connect, stopSigning } from './varial.ts';
 
 const owner = Keypair.random();
 const call = (method = 'give') =>
@@ -19,6 +19,7 @@ const wallet = vi.hoisted(() => ({
 vi.mock('@stellar/varial-sdk', () => ({ default: wallet }));
 
 beforeEach(() => {
+  vi.clearAllMocks();
   wallet.isConnected.mockResolvedValue({ isConnected: true });
   wallet.requestAccess.mockResolvedValue({ address: owner.publicKey() });
   wallet.getNetworkDetails.mockResolvedValue({ networkPassphrase: NETWORK.passphrase });
@@ -55,8 +56,17 @@ test('no is an answer', async () => {
   expect(await code(connect())).toBe('Declined');
 });
 
+test('whoever stops waiting is not signed for later', async () => {
+  let answer = (): void => {};
+  wallet.signTransaction.mockImplementation((xdr: string) => new Promise((done) => (answer = () => done({ signedTxXdr: signedBy(owner, xdr), signerAddress: owner.publicKey() }))));
+  const asked = code(sign());
+  await vi.waitFor(() => expect(wallet.signTransaction).toHaveBeenCalled());
+  stopSigning();
+  answer();
+  expect(await asked).toBe('Stopped');
+});
+
 test('a wallet on another network hears that before it is asked for access, which it gives for one network only', async () => {
-  wallet.requestAccess.mockClear();
   wallet.getNetworkDetails.mockResolvedValue({ networkPassphrase: 'Public Global Stellar Network ; September 2015' });
   expect(await code(connect())).toBe('OtherNetwork');
   expect(wallet.requestAccess).not.toHaveBeenCalled();

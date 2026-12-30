@@ -12,7 +12,7 @@
   import { MOMENTS, REASONS, forField, momentOf, type Choice } from '../lib/presets.ts';
   import { go, route } from '../lib/router.svelte.ts';
   import { MAX_SEALED, type Picture } from '../lib/sealing.ts';
-  import { LOOK_FOR, act, board, complain, held, loadBoard, me, most, owed, refreshMe, say, time, tooMuch } from '../lib/state.svelte.ts';
+  import { LOOK_FOR, act, board, complain, filled, held, loadBoard, me, most, owed, refreshMe, say, stopAsking, time, tooMuch } from '../lib/state.svelte.ts';
   import Cover from '../parts/Cover.svelte';
   import Dollars from '../parts/Dollars.svelte';
   import Payer from '../parts/Payer.svelte';
@@ -115,7 +115,7 @@
   let slow = $state(false);
   $effect(() => {
     slow = false;
-    if (!step || asking) return;
+    if (!step) return;
     const timer = setTimeout(() => (slow = true), 20_000);
     return () => clearTimeout(timer);
   });
@@ -126,7 +126,7 @@
   let filling = $state(false);
   async function fill() {
     filling = true;
-    await act(topUp, '$500 of play money is in your wallet.');
+    await act(topUp, filled());
     await refreshMe();
     filling = false;
   }
@@ -279,8 +279,9 @@
         {#snippet pocket()}
           <div class="steps" role="status">
             <p class="now">{STEPS[at]?.[1]}…</p>
-            <p>{!online.current ? 'No connection right now. We keep trying.' : step === 'confirm' ? `Varial opens a window of its own.${letter.asks === 'twice' ? ' It asks twice: first for the letter, then for the money.' : ''}` : step === 'confirmMoney' ? 'The letter is sealed. This is the second and last question.' : slow ? 'The network is slow today. Keep this page open.' : `It opens ${letter.opens}.`}</p>
+            <p>{!online.current ? 'No connection right now. We keep trying.' : step === 'confirm' && slow ? 'Varial opens a window of its own. It may be behind this one.' : step === 'confirm' ? `Varial opens a window of its own.${letter.asks === 'twice' ? ' It asks twice: first for the letter, then for the money.' : ''}` : step === 'confirmMoney' ? 'The letter is sealed. This is the second and last question.' : slow ? 'The network is slow today. Keep this page open.' : `It opens ${letter.opens}.`}</p>
           </div>
+          {#if asking}<button type="button" class="link stop" onclick={stopAsking}>{step === 'confirm' ? 'Cancel' : 'Leave the money out'}</button>{/if}
         {/snippet}
       </Cover>
     </div>
@@ -340,6 +341,7 @@
   .sealing { position: absolute; left: 0; right: 0; top: 0; height: 100svh; min-height: 560px; }
   .copy { padding: clamp(26px, 4.4vw, 68px) clamp(22px, 4.6vw, 72px); font: 400 clamp(19px, 1.45vw, 23px) / 1.58 var(--serif); white-space: pre-wrap; overflow-wrap: anywhere; }
   .hello { margin-bottom: 0.7em; font-size: 1.55em; line-height: 1.2; letter-spacing: -0.025em; }
+  .stop { min-height: 44px; padding-inline: 12px; }
   .steps { display: grid; justify-items: center; gap: 10px; padding-inline: 20px; color: var(--muted); }
   .steps .now { font: 400 calc(var(--h) * 0.06) / 1.15 var(--serif); letter-spacing: -0.025em; color: var(--ink); text-wrap: balance; }
 

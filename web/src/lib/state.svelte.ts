@@ -1,6 +1,6 @@
 import { dropDraft } from './draft.ts';
 import { go, route } from './router.svelte.ts';
-import { usd } from './format.ts';
+import { short, usd } from './format.ts';
 import { LetterError } from './errors.ts';
 import { forgetOwn, heldLetters, keepOwn, ownWallet } from './wallet.ts';
 import { countLetters, explorer, findHeld, myAddress, myBalance, openLetter, outsideOf, publicLetters, type Letter } from './letters.ts';
@@ -111,17 +111,25 @@ const LIMIT = 50_000;
 export const most = (): number => Math.min(LIMIT, me.own ? (me.balance ?? LIMIT) : me.balance || LIMIT);
 export const tooMuch = (): string => (most() < LIMIT ? `Your ${me.own ? '' : 'test '}wallet has ${usd(most())}${me.own ? '' : ' left'}.` : `The most you can put in is ${usd(LIMIT)}.`);
 
+let asked = 0;
+let shown = 0;
 export async function refreshMe(): Promise<void> {
+  const turn = ++asked;
   const address = myAddress();
   // Never the sum of one wallet next to the name of another.
   if (address !== me.address) Object.assign(me, { address, balance: null });
   me.own = ownWallet() !== null;
   if (!address) return;
   const balance = await myBalance().catch(() => me.balance);
-  if (me.address === address) me.balance = balance;
+  // An older answer may come after a newer one.
+  if (me.address !== address || turn < shown) return;
+  shown = turn;
+  me.balance = balance;
 }
 // Connected or disconnected in another tab.
 addEventListener('storage', (event) => event.key === 'winslow.own' && void refreshMe());
+// The money may have changed in another tab or in the wallet itself.
+addEventListener('focus', () => void refreshMe());
 
 /** A wallet that is being connected, and whether the browser turned out to have none. */
 export const own = $state({ busy: false, missing: false });
@@ -133,7 +141,7 @@ export async function connectOwn(): Promise<void> {
     const { connect } = await import('./varial.ts');
     keepOwn(await connect());
     await refreshMe();
-    say(me.balance ? 'Your wallet is connected.' : 'Your wallet is connected. It has no play money yet, you can add some.');
+    say(`Your wallet is connected.${me.balance === 0 ? ' It has no play money yet, you can add some.' : ''}`);
   } catch (error) {
     if (error instanceof LetterError && error.code === 'NoWallet') own.missing = true;
     else complain(error);
@@ -141,9 +149,16 @@ export async function connectOwn(): Promise<void> {
   own.busy = false;
 }
 
+/** Said once play money is in the connected wallet. It names the wallet, because another one may be connected by then. */
+export const filled = (): string => `$500 of play money is in your wallet, ${short(me.address ?? '')}.`;
+
+/** Stops waiting for the connected wallet, for whoever does not see its window. */
+export const stopAsking = async (): Promise<void> => (await import('./varial.ts')).stopSigning();
+
 export function leaveOwn(): void {
   forgetOwn();
   void refreshMe();
+  say(`Your wallet is disconnected.${me.address ? ' The test wallet of this browser takes over.' : ''}`);
   void import('./varial.ts').then(({ disconnect }) => disconnect());
 }
 

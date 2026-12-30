@@ -1,7 +1,7 @@
 <script lang="ts">
   // The money of whoever sits here: how much there is, whose wallet it is in, and how to fill it or change it.
   import { short, usd } from '../lib/format.ts';
-  import { act, connectOwn, leaveOwn, me, own, refreshMe, say } from '../lib/state.svelte.ts';
+  import { act, connectOwn, filled, leaveOwn, me, own, refreshMe } from '../lib/state.svelte.ts';
   import { topUp } from '../lib/letters.ts';
 
   let working = $state('');
@@ -17,7 +17,7 @@
   <div class="sum">
     {#if me.address}
       <p class="big num">{me.balance === null ? '…' : usd(me.balance)}</p>
-      <p class="muted">{me.own ? `of play money in your wallet, ${short(me.address)}` : 'of play money in the test wallet of this browser'}</p>
+      <p class="muted">{me.own ? `of play money in your wallet, ${short(me.address)}` : `of play money in the test wallet of this browser${me.balance === 0 ? '. It is filled again when you put money in a letter.' : ''}`}</p>
     {:else}
       <p class="big">No wallet yet.</p>
       <p class="muted">One is made here by itself when you seal your first letter.</p>
@@ -27,9 +27,9 @@
     {#if me.own}
       <p>Varial signs the letters you seal and the money you put in, and it asks you every time. What you take out of a letter goes into it.</p>
       <div class="acts">
-        <button type="button" class="btn" disabled={Boolean(working)} onclick={() => run('fill', topUp, '$500 of play money is in your wallet.')}>{working === 'fill' ? 'Adding it…' : 'Add $500'}</button>
+        <button type="button" class="btn" disabled={Boolean(working)} onclick={() => run('fill', topUp, filled())}>{working === 'fill' ? 'Adding it…' : 'Add $500'}</button>
         <button type="button" class="btn quiet" disabled={Boolean(working)} onclick={() => run('show', async () => (await import('../lib/varial.ts')).showDollars(), 'Varial lists your play money as TESTUSD now.')}>{working === 'show' ? 'Waiting for Varial…' : 'Show it in Varial'}</button>
-        <button type="button" class="link" disabled={Boolean(working)} onclick={() => { leaveOwn(); say('Your wallet is disconnected. The test wallet of this browser takes over.'); }}>Disconnect</button>
+        <button type="button" class="link" disabled={Boolean(working)} onclick={leaveOwn}>Disconnect</button>
       </div>
     {:else}
       <p>You can use your own wallet instead. Your letters are then signed by your address, and money goes from it and to it. We only learn the address.</p>

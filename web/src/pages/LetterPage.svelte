@@ -13,7 +13,7 @@
   import { printCard } from '../lib/print.ts';
   import { linkTo } from '../lib/router.svelte.ts';
   import type { Content, Outside } from '../lib/sealing.ts';
-  import { board, complain, me, most, owed, refreshMe, say, time, tooMuch } from '../lib/state.svelte.ts';
+  import { board, complain, filled, me, most, owed, refreshMe, say, stopAsking, time, tooMuch } from '../lib/state.svelte.ts';
   import { keepLetter, keptLetters, markRead } from '../lib/wallet.ts';
   import { copy } from '../parts/copy.ts';
   import Cover from '../parts/Cover.svelte';
@@ -104,12 +104,22 @@
       if (gone) return;
       out = true;
       paper?.focus({ preventScroll: true });
+      void showMoney();
       markRead(id);
       saved = await isKept(letter.round).catch(() => false);
     } catch (error) {
       complain(error);
     }
     opening = false;
+  }
+
+  let taking = $state<HTMLElement>();
+  /** In a low window the button for the money is just below the edge. It comes up as far as the first line of the letter allows. */
+  async function showMoney() {
+    await tick();
+    const below = (taking?.getBoundingClientRect().bottom ?? 0) + 20 - innerHeight;
+    const first = paper?.firstElementChild?.getBoundingClientRect().top ?? 0;
+    if (below > 0 && below < first) scrollBy({ top: below, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   }
 
   async function tooEarly() {
@@ -191,7 +201,7 @@
                 {#if inside > 0 && !letter.taken}
                   <p class="big num">{usd(inside)}</p>
                   <p><Payer ours="Play money, for the test wallet in this browser." mine={(address) => `Play money, for your wallet ${address}.`} /></p>
-                  <div class="acts"><button type="button" class="btn" disabled={Boolean(working)} onclick={() => act('take', () => takeMoney(id, link), `${usd(inside)} is in your wallet.`)}>{working === 'take' ? 'Taking it out…' : 'Take it out'}</button><button type="button" class="btn quiet" onclick={takeHome}>Save a copy</button></div>
+                  <div class="acts" bind:this={taking}><button type="button" class="btn" disabled={Boolean(working)} onclick={() => act('take', () => takeMoney(id, link), `${usd(inside)} is in your wallet.`)}>{working === 'take' ? 'Taking it out…' : 'Take it out'}</button><button type="button" class="btn quiet" onclick={takeHome}>Save a copy</button></div>
                 {:else}
                   <p class="after">{letter.taken ? 'The money that was inside has been taken out.' : content.photo || content.voice ? `Keep it. The copy is one file, with the ${[content.photo && 'photo', content.voice && 'voice'].filter(Boolean).join(' and the ')} in it.` : 'Keep it. The copy is one file and opens without this site.'}</p>
                   <button type="button" class="btn" onclick={takeHome}>Save a copy</button>
@@ -209,7 +219,7 @@
               <div class="acts"><button type="button" class="btn" onclick={open} disabled={opening}>{opening ? 'Opening…' : 'Open the letter'}</button></div>
             {:else}
               <p class="big num">{wait.big}</p>
-              <p class={['wait', { no: refused }]} role="status">{#if refused}{refused}{:else if handOver}Until {when(letter.opensAt)}. The link is the only way in, and we do not have a copy.{:else}{#if wait.rest}and <span class="num">{wait.rest}</span>,{' '}{/if}until{' '}{when(letter.opensAt)}{/if}</p>
+              <p class={['wait', { no: refused }]} role="status">{#if refused}{refused}{:else if lacking && !inside}<span class="no">Its {usd(lacking * 100)} is not inside yet.</span>{' '}You can put it in below.{:else if handOver}Until {when(letter.opensAt)}. The link is the only way in, and we do not have a copy.{:else}{#if wait.rest}and <span class="num">{wait.rest}</span>,{' '}{/if}until{' '}{when(letter.opensAt)}{/if}</p>
               <div class="acts">
                 {#if handOver}<button type="button" class="btn" onclick={() => copy(url, 'The link is copied.')}>Copy the link</button>{/if}
                 <button type="button" class="btn quiet" onclick={pull}>Try to open it now</button>
@@ -239,11 +249,11 @@
         <div><span>Sealed</span><span>{when(letter.sealedAt)}</span></div>
         <div><span>Kept by</span><a href="{NETWORK.explorer}/ledger/{letter.ledger}" target="_blank" rel="noreferrer">Stellar, ledger {letter.ledger.toLocaleString('en-US')}</a></div>
         {#if !letter.everyone}
-          <div>
+          <div class={{ giving: giving && !due }}>
             <span>Money inside</span>
             {#if giving && !due}
-              <form onsubmit={(e) => { e.preventDefault(); void give(); }}><Dollars bind:value={amount} label="How much to put in, in dollars" over={cents > most()} /><button class="btn slim" disabled={Boolean(working)}>{working === 'confirmMoney' ? 'Confirm in Varial…' : working === 'money' ? 'Putting it in…' : 'Put it in'}</button><span class={['small', cents > most() ? 'no' : 'muted']} role="status">{cents > most() ? tooMuch() : `Up to ${usd(most())}.`}</span></form>
-              <p class="small muted from"><Payer ours="From the test wallet in this browser." mine={(address) => `From your wallet ${address}.`} />{#if me.own && cents > most() && most() < 50_000}{' '}<button type="button" class="link" disabled={Boolean(working)} onclick={() => act('fill', topUp, '$500 of play money is in your wallet.')}>{working === 'fill' ? 'Adding it…' : 'Add $500 to it'}</button>{/if}</p>
+              <form onsubmit={(e) => { e.preventDefault(); void give(); }}><Dollars bind:value={amount} label="How much to put in, in dollars" over={cents > most()} /><button class="btn slim" disabled={Boolean(working)}>{working === 'confirmMoney' ? 'Confirm in Varial…' : working === 'money' ? 'Putting it in…' : 'Put it in'}</button>{#if working === 'confirmMoney'}<button type="button" class="link small" onclick={stopAsking}>Cancel</button>{:else}<span class={['small', cents > most() ? 'no' : 'muted']} role="status">{cents > most() ? tooMuch() : `Up to ${usd(most())}.`}</span>{/if}</form>
+              <p class="small muted from"><Payer ours="From the test wallet in this browser." mine={(address) => `From your wallet ${address}.`} />{#if me.own && cents > most() && most() < 50_000}{' '}<button type="button" class="link" disabled={Boolean(working)} onclick={() => act('fill', topUp, filled())}>{working === 'fill' ? 'Adding it…' : 'Add $500 to it'}</button>{/if}</p>
             {:else}<span><b class="num">{usd(inside)}</b>{#if !due} <button type="button" class="link add" onclick={() => { giving = true; amount = Math.min(amount ?? 25, (most() || 2500) / 100); }}>{inside ? 'Add more' : 'Add some'}</button>{/if}</span>{/if}
           </div>
         {/if}
@@ -299,6 +309,7 @@
   .facts form { display: flex; align-items: center; gap: 12px; }
   .facts .from { max-width: 44ch; margin-top: 8px; }
   .from > .link { margin-block: -11px; padding-block: 11px; white-space: nowrap; }
+  .facts form .link { min-height: 44px; }
   .facts :global(label input) { height: 44px; }
 
   .keep { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 40px clamp(40px, 6vw, 110px); align-items: center; padding-block: clamp(48px, 7vw, 110px) var(--section); }
@@ -330,8 +341,11 @@
     .facts > div { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 56px; border-top: 1px solid var(--line); }
     .facts > div > :first-child { margin: 0; }
     .facts > div > :last-child { text-align: right; }
-    .facts form { flex-wrap: wrap; justify-content: flex-end; gap: 4px 12px; padding-block: 10px; }
-    .facts form .small { flex-basis: 100%; }
+    /* What belongs to the money stands below it, from the same edge. */
+    .facts > .giving { display: block; padding-block: 16px 20px; }
+    .facts > .giving > :last-child { text-align: left; }
+    .facts form { flex-wrap: wrap; gap: 8px 16px; }
+    .facts form span.small { flex-basis: 100%; }
     .facts :is(a, .link) { padding-block: 9px; }
   }
 </style>
